@@ -8,30 +8,23 @@ export function SiteFooter() {
                 <div className="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
                     <Video className="h-6 w-6" />
                     <p className="text-center text-sm leading-loose text-muted-foreground md:text-left">
-                        Built by{" "}
+                        VidBuilder — beta editor; paid plans in development, pricing not final. Follow progress in the{" "}
                         <a
-                            href="#"
+                            href="https://github.com/Vibrano2/VidBuilder"
                             target="_blank"
                             rel="noreferrer"
                             className="font-medium underline underline-offset-4"
                         >
-                            VidBuilder AI
-                        </a>
-                        . The source code is available on{" "}
-                        <a
-                            href="#"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium underline underline-offset-4"
-                        >
-                            GitHub
+                            GitHub repository
                         </a>
                         .
                     </p>
                 </div>
                 <div className="flex gap-4">
-                    <Link href="#" className="text-sm font-medium hover:underline underline-offset-4">Terms</Link>
-                    <Link href="#" className="text-sm font-medium hover:underline underline-offset-4">Privacy</Link>
+                    <Link href="/pricing" className="text-sm font-medium hover:underline underline-offset-4">Pricing</Link>
+                    <Link href="/billing" className="text-sm font-medium hover:underline underline-offset-4">Billing</Link>
+                    <Link href="/terms" className="text-sm font-medium hover:underline underline-offset-4">Terms</Link>
+                    <Link href="/privacy" className="text-sm font-medium hover:underline underline-offset-4">Privacy</Link>
                 </div>
             </div>
         </footer>

@@ -1,85 +1,70 @@
-import { Calendar, Clapperboard, Mail, Smartphone, Zap } from "lucide-react"
+import { Calendar, Captions, Clapperboard, Mail, Smartphone, Zap } from "lucide-react"
+
+const features = [
+    {
+        icon: Clapperboard,
+        title: "AI Assist (your key)",
+        description: "AI script, voiceover, exact caption timing, stock suggestions, and packaging — using your own OpenAI, Gemini, or ElevenLabs key.",
+        status: "Beta",
+    },
+    {
+        icon: Calendar,
+        title: "Posting Schedule",
+        description: "Calendar and bulk one-per-day queue with posting packs and a WoopSocial handoff. You upload; optional YouTube upload beta can schedule publish.",
+        status: "Beta",
+    },
+    {
+        icon: Smartphone,
+        title: "Multi-Platform",
+        description: "Output sized and formatted for YouTube Shorts, TikTok, and Instagram Reels.",
+    },
+    {
+        icon: Mail,
+        title: "Email to Video",
+        description: "Turn a newsletter issue into a short video recap.",
+    },
+    {
+        icon: Zap,
+        title: "Fast Rendering",
+        description: "Cloud rendering designed to take a video from prompt to finished file quickly.",
+    },
+    {
+        icon: Captions,
+        title: "Captions & Branding",
+        description: "Burned-in subtitles, translations, and your own branding on every video.",
+    },
+]
 
 export function Features() {
     return (
-        <section id="features" className="container space-y-6 bg-slate-50 py-8 dark:bg-transparent md:py-12 lg:py-24">
+        <section id="features" className="container space-y-6 py-8 md:py-12 lg:py-24">
             <div className="mx-auto flex max-w-[58rem] flex-col items-center space-y-4 text-center">
                 <h2 className="font-heading text-3xl leading-[1.1] sm:text-3xl md:text-6xl">
-                    Complete Video Automation
+                    What we&apos;re building
                 </h2>
                 <p className="max-w-[85%] leading-normal text-muted-foreground sm:text-lg sm:leading-7">
-                    From idea to published video on all your channels. VidBuilder handles the heavy lifting.
+                    The editor, bring-your-own-key AI assist, and posting
+                    schedule planner are in beta. Auto-posting to TikTok and
+                    Instagram is not part of the service.
                 </p>
             </div>
             <div className="mx-auto grid justify-center gap-4 sm:grid-cols-2 md:max-w-[64rem] md:grid-cols-3">
-                <div className="relative overflow-hidden rounded-lg border bg-background p-2">
-                    <div className="flex h-[180px] flex-col justify-between rounded-md p-6">
-                        <Clapperboard className="h-12 w-12 text-primary" />
-                        <div className="space-y-2">
-                            <h3 className="font-bold">AI Video Generator</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Convert text prompts into professionally edited videos with stock footage and voiceovers.
-                            </p>
+                {features.map((feature) => (
+                    <div key={feature.title} className="relative overflow-hidden rounded-lg border bg-background p-2">
+                        <div className="flex h-[200px] flex-col justify-between rounded-md p-6">
+                            <div className="flex items-start justify-between">
+                                <feature.icon className="h-12 w-12 text-primary" />
+                                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                                    {"status" in feature ? feature.status : "Planned"}
+                                </span>
+                            </div>
+                            <div className="space-y-2">
+                                <h3 className="font-bold">{feature.title}</h3>
+                                <p className="text-sm text-muted-foreground">{feature.description}</p>
+                            </div>
                         </div>
                     </div>
-                </div>
-                <div className="relative overflow-hidden rounded-lg border bg-background p-2">
-                    <div className="flex h-[180px] flex-col justify-between rounded-md p-6">
-                        <Calendar className="h-12 w-12 text-primary" />
-                        <div className="space-y-2">
-                            <h3 className="font-bold">Auto-Scheduling</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Plan your content calendar for months in advance. We post for you automatically.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div className="relative overflow-hidden rounded-lg border bg-background p-2">
-                    <div className="flex h-[180px] flex-col justify-between rounded-md p-6">
-                        <Smartphone className="h-12 w-12 text-primary" />
-                        <div className="space-y-2">
-                            <h3 className="font-bold">Multi-Platform</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Optimized for YouTube Shorts, TikTok, and Instagram Reels aspect ratios.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div className="relative overflow-hidden rounded-lg border bg-background p-2">
-                    <div className="flex h-[180px] flex-col justify-between rounded-md p-6">
-                        <Mail className="h-12 w-12 text-primary" />
-                        <div className="space-y-2">
-                            <h3 className="font-bold">Email to Video</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Turn your newsletters into engaging video recaps automatically.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div className="relative overflow-hidden rounded-lg border bg-background p-2">
-                    <div className="flex h-[180px] flex-col justify-between rounded-md p-6">
-                        <Zap className="h-12 w-12 text-primary" />
-                        <div className="space-y-2">
-                            <h3 className="font-bold">Lightning Fast</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Generate videos in under 60 seconds using our distributed cloud rendering.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                <div className="relative overflow-hidden rounded-lg border bg-background p-2">
-                    <div className="flex h-[180px] flex-col justify-between rounded-md p-6">
-                        <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary text-xl">
-                            +
-                        </div>
-                        <div className="space-y-2">
-                            <h3 className="font-bold">And much more</h3>
-                            <p className="text-sm text-muted-foreground">
-                                Subtitles, translations, dubbing, and custom branding.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                ))}
             </div>
         </section>
     )
