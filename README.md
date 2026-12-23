@@ -73,26 +73,27 @@ webhooks (migration `003_billing.sql`), entitlement-based cloud quotas,
 cancel-at-period-end, past-due grace, admin plan grants, and an admin
 billing view. No card data touches this server. AI remains
 bring-your-own-key on every plan — no AI credits are sold. While no
-payment provider is configured, pricing is honestly shown as beta/not
-final, checkout and webhooks fail closed with 503, and paid feature gates
+payment provider is configured, final prices are shown with payments
+honestly marked as opening soon (purchase buttons disabled), checkout
+and webhooks fail closed with 503, and paid feature gates
 (bulk queue, 1080p, extra templates) stay open for signed-in beta users;
 numeric cloud quotas still apply. Downgrading never deletes projects,
 media, or schedule entries.
 
-> **Placeholder prices — owner decision required:** code defaults are
-> Creator ₦7,500 / $9 and Pro ₦19,500 / $24 per month only so test mode
-> can be exercised. They are **not final prices** and must not be treated
-> as the owner's pricing decision.
+> **Final prices (owner decision, 2026-12-23):** Creator **₦4,900 / $7**
+> and Pro **₦12,900 / $15** per month, monthly only (no annual billing).
+> Paystack plans must be created at exactly ₦4,900 / ₦12,900 and Stripe
+> prices at exactly $7 / $15.
 
 ### Monetization runbook
 
 Defaults (all env-overridable; see `.env.example`):
 
-| Plan | Placeholder price | Cloud projects | Exports/day | Storage | Active scheduled posts | Bulk | 1080p | Templates |
+| Plan | Price / month | Cloud projects | Exports/day | Storage | Active scheduled posts | Bulk | 1080p | Templates |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
 | Free | ₦0 / $0 | 20 (`QUOTA_*`) | 10 | 500 MB | 30 | No* | No* | Faceless Story* |
-| Creator | ₦7,500 / $9 | 100 | 50 | 5 GB | 200 | Yes | Yes | All |
-| Pro | ₦19,500 / $24 | 500 | 200 | 25 GB | 1,000 | Yes | Yes | All |
+| Creator | ₦4,900 / $7 | 100 | 50 | 5 GB | 200 | Yes | Yes | All |
+| Pro | ₦12,900 / $15 | 500 | 200 | 25 GB | 1,000 | Yes | Yes | All |
 
 \* Feature gates stay open during the unconfigured-payment beta, as above.
 Signed-out local mode is unchanged. Plan quota overrides use
@@ -102,12 +103,12 @@ Signed-out local mode is unchanged. Plan quota overrides use
 
 1. Apply migration `003_billing.sql` with `npm run db:migrate` after setting
    `DATABASE_URL`; set `APP_URL` to the public deployment origin.
-2. **Paystack:** create monthly Creator/Pro plans at exactly the configured
-   NGN amounts, set `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_CREATOR`, and
+2. **Paystack:** create monthly Creator/Pro plans at exactly ₦4,900 and
+   ₦12,900, set `PAYSTACK_SECRET_KEY`, `PAYSTACK_PLAN_CREATOR`, and
    `PAYSTACK_PLAN_PRO`, and register webhook
    `https://YOUR_DOMAIN/api/billing/webhooks/paystack`.
 3. **Stripe:** create product and monthly recurring Creator/Pro prices at
-   exactly the configured USD amounts; set `STRIPE_SECRET_KEY`,
+   exactly $7 and $15; set `STRIPE_SECRET_KEY`,
    `STRIPE_PRICE_CREATOR`, and `STRIPE_PRICE_PRO`. Register webhook
    `https://YOUR_DOMAIN/api/billing/webhooks/stripe` for
    `checkout.session.completed`, `customer.subscription.created`,
@@ -118,7 +119,7 @@ Signed-out local mode is unchanged. Plan quota overrides use
    hosted checkout; verify activation, `/billing` usage/history, cancel,
    Stripe plan change/portal, failed-payment grace, and webhook replay.
    Paystack plan changes are intentionally cancel-then-resubscribe.
-5. **Go-live checklist:** owner confirms final prices and quotas; create
+5. **Go-live checklist:** prices are final (above) and quotas set; create
    live provider plans/prices at those exact amounts; confirm legal entity,
    tax/VAT treatment, refund/cancellation policy, provider acceptable-use
    approval, support contact, and privacy/terms; obtain legal review.

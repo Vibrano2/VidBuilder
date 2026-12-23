@@ -152,7 +152,7 @@ export function BillingClient() {
           <Link href="/editor" className="underline">local editor</Link> is free
           with no account, and beta cloud accounts are free. See{" "}
           <Link href="/pricing" className="underline">Pricing</Link> for the
-          planned tiers — prices are not final during the beta.
+          Creator and Pro tiers and their final prices.
         </p>
         {notice && <p className="mt-2">{notice}</p>}
         {error && <p className="mt-2 text-destructive">{error}</p>}

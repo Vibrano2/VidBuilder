@@ -18,8 +18,8 @@ export function EarlyAccess() {
                     A posting schedule planner (calendar, bulk queue, packs,
                     WoopSocial handoff) helps you plan uploads — VidBuilder
                     does not auto-post to TikTok or Instagram. Creator/Pro
-                    paid plans (higher cloud limits) are in development —
-                    pricing is not final yet, see the Pricing page.
+                    paid plans (higher cloud limits) are priced on the
+                    Pricing page; payments open soon.
                 </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     <Button asChild size="lg" className="h-11 px-8">

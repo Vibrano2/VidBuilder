@@ -38,8 +38,7 @@ export interface ServerConfig {
     maxUploadBytes: number;
   };
   /** Phase 5 billing. All optional: unconfigured = honest 503s, Free plan
-   * quotas keep working. Prices are placeholders until the owner sets
-   * final ones (see lib/billing/plans.ts). */
+   * quotas keep working. Plan prices are final (see lib/billing/plans.ts). */
   billing: {
     appUrl?: string;
     graceDays: number;

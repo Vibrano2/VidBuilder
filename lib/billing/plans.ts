@@ -1,10 +1,11 @@
 /**
  * Phase 5 plans + entitlements (pure, shared client/server — no secrets).
  *
- * PRICES ARE PLACEHOLDERS. The owner has not set final prices yet: every
- * amount below is env-overridable and must not be presented as final on
- * public copy until a payment provider is configured (the pricing page
- * hides amounts and says pricing is not final while unconfigured).
+ * Final prices (owner decision, 2026-12-23): Creator ₦4,900 / $7 per
+ * month, Pro ₦12,900 / $15 per month, monthly only. Amounts stay
+ * env-overridable for operations, but defaults are the final prices.
+ * Until a payment provider is configured the pricing page shows these
+ * prices with payments honestly marked as not open yet.
  *
  * AI assist stays bring-your-own-key on every plan — no AI credits are
  * sold, so plans only gate cloud quotas and editor/scheduling features.
@@ -107,18 +108,18 @@ export function getPlans(
       id: "creator",
       name: "Creator",
       blurb: "For posting every day: more cloud room, full-quality export, bulk queue.",
-      // PLACEHOLDER prices — owner decision pending (see README runbook).
-      priceNgnKobo: moneyMinor(env.BILLING_PRICE_CREATOR_NGN, 7500 * 100),
-      priceUsdCents: moneyMinor(env.BILLING_PRICE_CREATOR_USD, 9 * 100),
+      // Final price: ₦4,900 / $7 per month.
+      priceNgnKobo: moneyMinor(env.BILLING_PRICE_CREATOR_NGN, 4900 * 100),
+      priceUsdCents: moneyMinor(env.BILLING_PRICE_CREATOR_USD, 7 * 100),
       quotas: tier("PLAN_CREATOR", { projects: 100, exports: 50, storageMb: 5120, scheduled: 200 }),
     },
     pro: {
       id: "pro",
       name: "Pro",
       blurb: "For multiple channels and big stockpiles: the highest cloud limits.",
-      // PLACEHOLDER prices — owner decision pending (see README runbook).
-      priceNgnKobo: moneyMinor(env.BILLING_PRICE_PRO_NGN, 19500 * 100),
-      priceUsdCents: moneyMinor(env.BILLING_PRICE_PRO_USD, 24 * 100),
+      // Final price: ₦12,900 / $15 per month.
+      priceNgnKobo: moneyMinor(env.BILLING_PRICE_PRO_NGN, 12900 * 100),
+      priceUsdCents: moneyMinor(env.BILLING_PRICE_PRO_USD, 15 * 100),
       quotas: tier("PLAN_PRO", { projects: 500, exports: 200, storageMb: 25600, scheduled: 1000 }),
     },
   };

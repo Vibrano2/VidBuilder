@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/site-footer";
 export const metadata: Metadata = {
   title: "Terms of Use",
   description:
-    "Terms of use for VidBuilder, a short-video editor in beta. Accounts, cloud sync, bring-your-own-key AI assist, scheduling planner, and paid plans (where enabled) — pricing is not final during the beta.",
+    "Terms of use for VidBuilder, a short-video editor in beta. Accounts, cloud sync, bring-your-own-key AI assist, scheduling planner, and paid plans (where enabled).",
 };
 
 export default function TermsPage() {
@@ -28,8 +28,8 @@ export default function TermsPage() {
                 enabled on a deployment, possibly invite-only — create a free beta
                 account with email sign-in to sync projects and media to the cloud.
                 Paid Creator/Pro plans may be offered where enabled on a
-                deployment (see Subscriptions below); during the beta, pricing
-                is not final and paid plans may not be open. AI assist is available
+                deployment (see Subscriptions below); paid plans may not be
+                open on every deployment during the beta. AI assist is available
                 on a bring-your-own-key basis (see below). The posting
                 schedule is a planner (calendar, queue, export packs): we do
                 not post to TikTok, Instagram, or WoopSocial for you. An

@@ -5,7 +5,7 @@ import { getConfig } from "./config";
 import { MemoryStore } from "./memory-store";
 import {
   adminBillingSummary, adminGrantPlan, cancelSubscription, changePlan,
-  entitlementFor, isError, resetCheckoutRateLimit, startCheckout,
+  entitlementFor, isError, publicPlans, resetCheckoutRateLimit, startCheckout,
   verifyPaystackTransaction, type FetchFn,
 } from "./billing";
 import {
@@ -66,7 +66,7 @@ function mockFetch(handler: (url: string, init?: RequestInit) => { status?: numb
 beforeEach(() => resetCheckoutRateLimit());
 
 describe("plans config parsing", () => {
-  it("free tier inherits Phase 2 quota env; prices are env-overridable placeholders", () => {
+  it("free tier inherits Phase 2 quota env; final prices are env-overridable", () => {
     const plans = getPlans(
       { BILLING_PRICE_CREATOR_NGN: "9000", BILLING_PRICE_PRO_USD: "29.5", PLAN_PRO_MAX_PROJECTS: "999" },
       { maxProjects: 7, maxExportsPerDay: 3, maxStorageBytes: 123 },
@@ -76,15 +76,22 @@ describe("plans config parsing", () => {
     expect(plans.creator.priceNgnKobo).toBe(9000 * 100);
     expect(plans.pro.priceUsdCents).toBe(2950);
     expect(plans.pro.quotas.maxProjects).toBe(999);
-    // Defaults exist but are placeholders (owner has not set final prices).
-    expect(getPlans({}).creator.priceNgnKobo).toBe(7500 * 100);
-    expect(getPlans({}).pro.priceUsdCents).toBe(24 * 100);
+    // Defaults are the owner-decided final prices (2026-12-23).
+    expect(getPlans({}).creator.priceNgnKobo).toBe(4900 * 100);
+    expect(getPlans({}).creator.priceUsdCents).toBe(7 * 100);
+    expect(getPlans({}).pro.priceNgnKobo).toBe(12900 * 100);
+    expect(getPlans({}).pro.priceUsdCents).toBe(15 * 100);
   });
 
   it("config wires plans + billing flags, fail-closed without keys", () => {
     expect(config.plans.creator.quotas.bulkQueue).toBe(true);
     expect(config.plans.free.quotas.maxProjects).toBe(20); // Phase 2 default
     expect(unconfigured.billing.paystack.secretKey).toBeUndefined();
+    // Final prices may display unconfigured, but payments stay closed.
+    const pub = publicPlans(unconfigured);
+    expect(pub.pricingFinal).toBe(true);
+    expect(pub.paymentsOpen).toBe(false);
+    expect(publicPlans(config).paymentsOpen).toBe(true);
   });
 });
 

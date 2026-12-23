@@ -8,10 +8,10 @@ import { publicPlans } from "@/lib/server/billing";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "VidBuilder plans: free local editor and beta cloud account; Creator and Pro raise cloud limits. AI assist is bring-your-own-key on every plan. Pricing is not final during the beta.",
+    "VidBuilder plans: free local editor and beta cloud account; Creator and Pro raise cloud limits. AI assist is bring-your-own-key on every plan. Creator ₦4,900/$7 and Pro ₦12,900/$15 per month.",
 };
 
-// Reads env config (provider availability + placeholder prices) per request.
+// Reads env config (provider availability + final prices) per request.
 export const dynamic = "force-dynamic";
 
 export default function PricingPage() {

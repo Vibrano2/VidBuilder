@@ -12,6 +12,7 @@ import {
 
 export interface PricingData {
   pricingFinal: boolean;
+  paymentsOpen: boolean;
   providers: { paystack: boolean; stripe: boolean };
   plans: PlanDef[];
 }
@@ -56,18 +57,17 @@ export function PricingClient({ data }: { data: PricingData }) {
 
   return (
     <div>
-      {!data.pricingFinal && (
+      {!data.paymentsOpen && (
         <div className="mx-auto mb-10 max-w-3xl rounded-lg border border-border bg-card px-5 py-4 text-center text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">Beta — pricing is not final yet.</span>{" "}
-          Paid plans are not open on this deployment, so no prices are shown
-          and nothing can be bought here yet. The editor is free to use
-          locally with no account, and beta cloud accounts are free.
-          Plan limits below are the current beta defaults and may change
-          before paid plans open.
+          <span className="font-medium text-foreground">Beta — payments opening soon.</span>{" "}
+          Prices below are final, but paid plans are not open on this
+          deployment yet, so nothing can be bought here today. The editor
+          is free to use locally with no account, and beta cloud accounts
+          are free.
         </div>
       )}
 
-      {data.pricingFinal && both && (
+      {data.paymentsOpen && both && (
         <div className="mb-8 flex justify-center gap-2">
           {(["NGN", "USD"] as const).map((c) => (
             <Button
@@ -93,19 +93,19 @@ export function PricingClient({ data }: { data: PricingData }) {
             <h2 className="font-heading text-2xl">{plan.name}</h2>
             <p className="mt-2 min-h-10 text-sm text-muted-foreground">{plan.blurb}</p>
             <p className="mt-4 text-3xl font-bold">
-              {!data.pricingFinal
-                ? plan.id === "free" ? "Free" : "—"
-                : plan.id === "free"
-                  ? "Free"
-                  : currency === "NGN"
-                    ? formatNgn(plan.priceNgnKobo)
-                    : formatUsd(plan.priceUsdCents)}
-              {data.pricingFinal && plan.id !== "free" && (
+              {plan.id === "free"
+                ? "Free"
+                : !data.paymentsOpen || currency === "NGN"
+                  ? formatNgn(plan.priceNgnKobo)
+                  : formatUsd(plan.priceUsdCents)}
+              {plan.id !== "free" && (
                 <span className="text-sm font-normal text-muted-foreground"> / month</span>
               )}
             </p>
-            {!data.pricingFinal && plan.id !== "free" && (
-              <p className="mt-1 text-xs text-muted-foreground">Price to be announced</p>
+            {!data.paymentsOpen && plan.id !== "free" && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                or {formatUsd(plan.priceUsdCents)} / month
+              </p>
             )}
             <ul className="mt-6 flex-1 space-y-2 text-sm text-muted-foreground">
               {planFeatureLines(plan).map((line) => (
@@ -120,7 +120,7 @@ export function PricingClient({ data }: { data: PricingData }) {
                 <Button asChild className="w-full" variant="outline">
                   <Link href="/editor">Open the free editor</Link>
                 </Button>
-              ) : data.pricingFinal ? (
+              ) : data.paymentsOpen ? (
                 <Button
                   className="w-full"
                   disabled={busy === plan.id}
@@ -134,7 +134,7 @@ export function PricingClient({ data }: { data: PricingData }) {
                 </Button>
               ) : (
                 <Button className="w-full" variant="outline" disabled>
-                  Not open yet
+                  Payments opening soon
                 </Button>
               )}
             </div>

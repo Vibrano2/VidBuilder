@@ -480,7 +480,7 @@ export async function adminBillingSummary(store: Store, config: ServerConfig, no
     store.listRecentPaymentEvents(50),
     store.listAdminActions(50),
   ]);
-  // MRR estimate from config prices (placeholder prices => placeholder MRR).
+  // MRR estimate from configured plan prices.
   let mrrNgnKobo = 0;
   let mrrUsdCents = 0;
   const byUser = new Map<string, typeof subs>();
@@ -499,7 +499,7 @@ export async function adminBillingSummary(store: Store, config: ServerConfig, no
     subscribers: subs.map((s) => ({
       ...serializeSubscription(s), userId: s.userId, userEmail: s.userEmail,
     })),
-    mrrEstimate: { ngnKobo: mrrNgnKobo, usdCents: mrrUsdCents, note: "Estimate from config prices (placeholders until final prices are set)." },
+    mrrEstimate: { ngnKobo: mrrNgnKobo, usdCents: mrrUsdCents, note: "Estimate from configured plan prices." },
     recentEvents: events.map((e) => ({
       id: e.id, provider: e.provider, type: e.type, userId: e.userId,
       metadata: e.metadata, createdAt: e.createdAt.toISOString(),
@@ -539,9 +539,10 @@ export function publicPlans(config: ServerConfig) {
   const paystack = paystackConfigured(config);
   const stripe = stripeConfigured(config);
   return {
-    // Prices are placeholders until the owner sets final ones AND a
-    // provider is configured; UI must not present them as final before.
-    pricingFinal: paystack || stripe,
+    // Prices are final (owner decision 2026-12-23) and may be shown;
+    // paymentsOpen gates purchase CTAs until a provider is configured.
+    pricingFinal: true,
+    paymentsOpen: paystack || stripe,
     providers: { paystack, stripe },
     plans: (Object.values(config.plans)).map((p) => ({
       id: p.id, name: p.name, blurb: p.blurb,
