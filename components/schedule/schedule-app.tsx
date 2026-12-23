@@ -3,8 +3,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  CalendarDays, Copy, Download, List, Mail, Plus, Trash2, Upload, Youtube,
+  CalendarDays, Copy, Download, List, Mail, Plus, Trash2, Upload,
 } from "lucide-react";
+
+// lucide-react 1.x removed brand icons; inline equivalent of the old Youtube icon.
+function YoutubeIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
+      <path d="m10 15 5-3-5-3z" />
+    </svg>
+  );
+}
 import { Button } from "@/components/ui/button";
 import { fetchMe, type MeState } from "@/components/auth/account-menu";
 import { listProjects } from "@/lib/editor/db";
@@ -699,7 +718,7 @@ export function ScheduleApp() {
 
       {/* YouTube direct upload (optional beta) */}
       <section className="mb-6 space-y-3 rounded-lg border border-border p-4">
-        <h2 className="flex items-center gap-2 font-semibold"><Youtube className="h-5 w-5" /> YouTube direct upload (beta)</h2>
+        <h2 className="flex items-center gap-2 font-semibold"><YoutubeIcon className="h-5 w-5" /> YouTube direct upload (beta)</h2>
         {!yt ? (
           <p className="text-sm text-muted-foreground">Checking configuration…</p>
         ) : !yt.configured ? (
