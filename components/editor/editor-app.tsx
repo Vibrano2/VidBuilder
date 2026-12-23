@@ -115,7 +115,7 @@ export function EditorApp() {
   const [dueCount, setDueCount] = useState(0);
   const [usage, setUsage] = useState<{ exportsToday: number; maxExportsPerDay: number; projects: number; maxProjects: number; storageBytes: number; maxStorageBytes: number; planName?: string; export1080?: boolean; templates?: string[] } | null>(null);
   const cloudIdRef = useRef<string | null>(null);
-  cloudIdRef.current = cloudId;
+  useEffect(() => { cloudIdRef.current = cloudId; }, [cloudId]);
   const cloudTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -125,7 +125,7 @@ export function EditorApp() {
   const abortRef = useRef<AbortController | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timeRef = useRef(0);
-  timeRef.current = time;
+  useEffect(() => { timeRef.current = time; }, [time]);
 
   const duration = useMemo(() => (project ? totalDurationSec(project.scenes) : 0), [project]);
   const support = useMemo(() => exportSupport(), []);
@@ -137,6 +137,8 @@ export function EditorApp() {
   }, []);
 
   useEffect(() => {
+    // One-time load of local projects on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshList().then((list) => {
       if (list.length) setProject(list[0]);
       setLoading(false);
@@ -154,7 +156,9 @@ export function EditorApp() {
     if (u?.ok) setUsage((await u.json()).usage ?? null);
   }, []);
 
-  useEffect(() => { if (me?.user) refreshCloud(); }, [me?.user, refreshCloud]);
+  // Fetch cloud state once auth resolves; refreshCloud only sets state after awaits.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (me?.user) void refreshCloud(); }, [me?.user, refreshCloud]);
 
   const patch = useCallback((fn: (p: Project) => Project) => {
     setProject((prev) => {
@@ -280,6 +284,8 @@ export function EditorApp() {
   };
 
   const duplicateProject = async (p: Project) => {
+    // Event handler, not render: timestamping the new copy is intended.
+    // eslint-disable-next-line react-hooks/purity
     const copy: Project = { ...structuredClone(p), id: newId(), title: `${p.title} (copy)`, createdAt: Date.now() };
     await saveProject(copy);
     await refreshList();

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchMe } from "@/components/auth/account-menu";
@@ -18,6 +19,7 @@ export interface PricingData {
 }
 
 export function PricingClient({ data }: { data: PricingData }) {
+  const router = useRouter();
   const both = data.providers.paystack && data.providers.stripe;
   const [currency, setCurrency] = useState<"NGN" | "USD">(
     data.providers.paystack ? "NGN" : "USD");
@@ -32,7 +34,7 @@ export function PricingClient({ data }: { data: PricingData }) {
   async function checkout(plan: PlanId) {
     setError("");
     if (!signedIn) {
-      window.location.href = "/login?next=/pricing";
+      router.push("/login?next=/pricing");
       return;
     }
     setBusy(plan);
@@ -47,7 +49,7 @@ export function PricingClient({ data }: { data: PricingData }) {
         setError(body.error ?? "Checkout could not start. Nothing was charged.");
         return;
       }
-      window.location.href = body.url;
+      window.location.assign(body.url);
     } catch {
       setError("Checkout could not start. Nothing was charged.");
     } finally {

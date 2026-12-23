@@ -108,6 +108,8 @@ export function AiPanel({
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY);
+      // One-time hydration from browser storage; no external system to sync.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (raw) setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(raw) });
     } catch { /* corrupted storage: start fresh */ }
     setLoaded(true);
