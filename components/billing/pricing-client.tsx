@@ -7,14 +7,17 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchMe } from "@/components/auth/account-menu";
 import {
-  formatNgn, formatUsd, planFeatureLines,
-  type PlanDef, type PlanId,
+  formatNgn, formatUsd, planFeatureLines, planPriceMinor,
+  type BillingInterval, type PlanDef, type PlanId,
 } from "@/lib/billing/plans";
 
 export interface PricingData {
   pricingFinal: boolean;
   paymentsOpen: boolean;
-  providers: { paystack: boolean; stripe: boolean };
+  providers: {
+    paystack: boolean; stripe: boolean;
+    paystackAnnual: boolean; stripeAnnual: boolean;
+  };
   plans: PlanDef[];
 }
 
@@ -23,6 +26,7 @@ export function PricingClient({ data }: { data: PricingData }) {
   const both = data.providers.paystack && data.providers.stripe;
   const [currency, setCurrency] = useState<"NGN" | "USD">(
     data.providers.paystack ? "NGN" : "USD");
+  const [interval, setInterval] = useState<BillingInterval>("monthly");
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<string>("");
   const [error, setError] = useState("");
@@ -30,6 +34,11 @@ export function PricingClient({ data }: { data: PricingData }) {
   useEffect(() => { fetchMe().then((me) => setSignedIn(Boolean(me.user))); }, []);
 
   const provider = currency === "NGN" ? "paystack" : "stripe";
+  // Annual purchase needs the annual plan codes/price IDs for the chosen
+  // provider; monthly can be open while annual is not.
+  const annualAvailable = currency === "NGN"
+    ? data.providers.paystackAnnual : data.providers.stripeAnnual;
+  const intervalAvailable = interval === "monthly" || annualAvailable;
 
   async function checkout(plan: PlanId) {
     setError("");
@@ -42,7 +51,7 @@ export function PricingClient({ data }: { data: PricingData }) {
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, plan }),
+        body: JSON.stringify({ provider, plan, interval }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.url) {
@@ -65,9 +74,31 @@ export function PricingClient({ data }: { data: PricingData }) {
           Prices below are final, but paid plans are not open on this
           deployment yet, so nothing can be bought here today. The editor
           is free to use locally with no account, and beta cloud accounts
-          are free.
+          are free. Team-workspace seats are open at the Creator level
+          during the beta, since there is no way to upgrade yet.
         </div>
       )}
+
+      <div className="mb-4 flex justify-center gap-2" role="group" aria-label="Billing interval">
+        {(["monthly", "annual"] as const).map((i) => (
+          <Button
+            key={i} size="sm"
+            variant={interval === i ? "default" : "outline"}
+            aria-pressed={interval === i}
+            onClick={() => setInterval(i)}
+          >
+            {i === "monthly" ? "Monthly" : "Annual — 2 months free"}
+          </Button>
+        ))}
+      </div>
+      <p className="mb-8 text-center text-sm text-muted-foreground">
+        Annual billing is 10× the monthly price, charged once a year.
+        {data.paymentsOpen && interval === "annual" && !annualAvailable && (
+          <> Annual billing is not open yet for{" "}
+            {currency === "NGN" ? "Paystack (NGN)" : "Stripe (USD)"} on this
+            deployment — monthly billing is unaffected.</>
+        )}
+      </p>
 
       {data.paymentsOpen && both && (
         <div className="mb-8 flex justify-center gap-2">
@@ -98,15 +129,26 @@ export function PricingClient({ data }: { data: PricingData }) {
               {plan.id === "free"
                 ? "Free"
                 : !data.paymentsOpen || currency === "NGN"
-                  ? formatNgn(plan.priceNgnKobo)
-                  : formatUsd(plan.priceUsdCents)}
+                  ? formatNgn(planPriceMinor(plan, interval, "NGN"))
+                  : formatUsd(planPriceMinor(plan, interval, "USD"))}
               {plan.id !== "free" && (
-                <span className="text-sm font-normal text-muted-foreground"> / month</span>
+                <span className="text-sm font-normal text-muted-foreground">
+                  {" "}/ {interval === "annual" ? "year" : "month"}
+                </span>
               )}
             </p>
+            {plan.id !== "free" && interval === "annual" && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {(!data.paymentsOpen || currency === "NGN"
+                  ? formatNgn(Math.round(plan.annualPriceNgnKobo / 12))
+                  : formatUsd(Math.round(plan.annualPriceUsdCents / 12)))}
+                {" "}/ month equivalent, billed annually (2 months free)
+              </p>
+            )}
             {!data.paymentsOpen && plan.id !== "free" && (
               <p className="mt-1 text-xs text-muted-foreground">
-                or {formatUsd(plan.priceUsdCents)} / month
+                or {formatUsd(planPriceMinor(plan, interval, "USD"))}
+                {" "}/ {interval === "annual" ? "year" : "month"}
               </p>
             )}
             <ul className="mt-6 flex-1 space-y-2 text-sm text-muted-foreground">
@@ -122,7 +164,7 @@ export function PricingClient({ data }: { data: PricingData }) {
                 <Button asChild className="w-full" variant="outline">
                   <Link href="/editor">Open the free editor</Link>
                 </Button>
-              ) : data.paymentsOpen ? (
+              ) : data.paymentsOpen && intervalAvailable ? (
                 <Button
                   className="w-full"
                   disabled={busy === plan.id}
@@ -131,8 +173,12 @@ export function PricingClient({ data }: { data: PricingData }) {
                   {busy === plan.id
                     ? "Starting checkout…"
                     : signedIn
-                      ? `Subscribe to ${plan.name}`
+                      ? `Subscribe to ${plan.name} (${interval})`
                       : `Sign in to subscribe`}
+                </Button>
+              ) : data.paymentsOpen ? (
+                <Button className="w-full" variant="outline" disabled>
+                  Annual billing opening soon
                 </Button>
               ) : (
                 <Button className="w-full" variant="outline" disabled>
@@ -153,7 +199,7 @@ export function PricingClient({ data }: { data: PricingData }) {
         </p>
         <p>
           Paid plans raise <em>cloud</em> limits (projects, storage, exports,
-          scheduling queue) and unlock bulk queueing, 1080×1920 signed-in
+          scheduling queue) and unlock bulk queueing, 1080-tier signed-in
           export, and all templates. The local editor — projects in your
           browser, no account — stays free and is not limited by plan quotas.
         </p>
@@ -161,10 +207,14 @@ export function PricingClient({ data }: { data: PricingData }) {
           Checkout is hosted by {data.providers.stripe && !data.providers.paystack
             ? "Stripe" : data.providers.paystack && !data.providers.stripe
               ? "Paystack" : "Paystack (NGN) or Stripe (USD)"} — card details
-          never touch VidBuilder. Cancel anytime from{" "}
+          never touch VidBuilder. Monthly plans renew monthly and annual
+          plans renew yearly at the annual price, until cancelled. Cancel
+          anytime from{" "}
           <Link href="/billing" className="underline">Billing</Link>; paid time
-          is kept until the end of the period, and downgrading never deletes
-          your projects or media.
+          is kept until the end of the paid period (the full year on annual),
+          and downgrading never deletes your projects or media. One paid
+          subscription per account — switch plan or interval from Billing
+          instead of subscribing twice.
         </p>
       </div>
     </div>

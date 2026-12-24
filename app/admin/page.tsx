@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { fetchMe } from "@/components/auth/account-menu";
+import { AnalyticsPanel } from "@/components/admin/analytics-panel";
 
 interface AdminBilling {
   subscribers: {
     id: string; userId: string; userEmail: string; provider: string;
-    plan: string; status: string; currentPeriodEnd: string | null;
+    plan: string; status: string; interval: string | null; currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   }[];
   mrrEstimate: { ngnKobo: number; usdCents: number; note: string };
@@ -107,9 +108,11 @@ export default function AdminPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <h1 className="font-heading text-3xl">Admin — users ({users.length})</h1>
+      <h1 className="font-heading text-3xl">Admin</h1>
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
-      <div className="mt-6 overflow-x-auto rounded-lg border border-border">
+      <AnalyticsPanel />
+      <h2 className="mt-10 font-heading text-2xl">Users ({users.length})</h2>
+      <div className="mt-4 overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/40">
             <tr>
@@ -151,8 +154,8 @@ export default function AdminPage() {
       <h2 className="mt-10 font-heading text-2xl">Billing</h2>
       {!billing ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          Billing data unavailable (cloud database not configured, or migration
-          003 not applied yet).
+          Billing data unavailable (cloud database not configured, or migrations
+          003/004 not applied yet).
         </p>
       ) : (
         <div className="mt-4 space-y-6">
@@ -175,7 +178,7 @@ export default function AdminPage() {
                   <tr key={sub.id} className="border-t border-border">
                     <td className="px-3 py-2">{sub.userEmail}</td>
                     <td className="px-3 py-2">{sub.provider}</td>
-                    <td className="px-3 py-2">{sub.plan}</td>
+                    <td className="px-3 py-2">{sub.plan}{sub.interval ? ` (${sub.interval})` : ""}</td>
                     <td className="px-3 py-2">
                       {sub.status}{sub.cancelAtPeriodEnd ? " (cancels at period end)" : ""}
                     </td>

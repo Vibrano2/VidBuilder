@@ -1,20 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError, readJson, requireUser } from "@/lib/server/http";
-import { isError, updateCloudProject } from "@/lib/server/services";
+import { deleteCloudProject, getCloudProject, isError, updateCloudProject } from "@/lib/server/services";
 
 type Ctx = { params: Promise<{ id: string }> };
-const summary = (p: { id: string; title: string; template: string; createdAt: Date; updatedAt: Date }) => ({
-  id: p.id, title: p.title, template: p.template,
+const summary = (p: { id: string; title: string; template: string; workspaceId: string | null; createdAt: Date; updatedAt: Date }) => ({
+  id: p.id, title: p.title, template: p.template, workspaceId: p.workspaceId,
   createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 
+/** Scope is resolved from the row and authorized server-side: personal
+ * owner, or workspace member (viewer read-only on PUT/DELETE). */
 export async function GET(req: NextRequest, ctx: Ctx) {
   const auth = await requireUser(req);
   if (auth instanceof NextResponse) return auth;
   const { id } = await ctx.params;
-  const project = await auth.store.getProject(auth.user.id, id);
-  if (!project) return jsonError(404, "Cloud project not found.");
-  return NextResponse.json({ project: { ...summary(project), data: project.data } });
+  const result = await getCloudProject(auth.store, auth.user, id);
+  if (isError(result)) return jsonError(result.status, result.error);
+  return NextResponse.json({ project: { ...summary(result), data: result.data } });
 }
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
@@ -33,7 +35,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   const auth = await requireUser(req);
   if (auth instanceof NextResponse) return auth;
   const { id } = await ctx.params;
-  const deleted = await auth.store.deleteProject(auth.user.id, id);
-  if (!deleted) return jsonError(404, "Cloud project not found.");
-  return NextResponse.json({ ok: true });
+  const result = await deleteCloudProject(auth.store, auth.user, id);
+  if (isError(result)) return jsonError(result.status, result.error);
+  return NextResponse.json(result);
 }

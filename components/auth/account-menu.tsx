@@ -37,6 +37,7 @@ export function AccountMenu() {
   return (
     <span className="flex items-center gap-2 text-sm">
       <span className="hidden max-w-40 truncate text-muted-foreground sm:inline">{me.user.email}</span>
+      <Link href="/workspaces" className="text-foreground/70 hover:text-foreground">Team</Link>
       <Link href="/billing" className="text-foreground/70 hover:text-foreground">Billing</Link>
       {me.user.role === "admin" && (
         <Link href="/admin" className="text-foreground/70 hover:text-foreground">Admin</Link>

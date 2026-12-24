@@ -88,6 +88,7 @@ describe("schedule API services", () => {
     const mailer: Mailer = {
       async sendOtp() {},
       async sendScheduleReminder(email, subject) { sent.push({ email, subject }); },
+      async sendWorkspaceInvite() {},
     };
     const ok = await sendReminder(store, mailer, alice, created.post.id);
     expect(isError(ok)).toBe(false);

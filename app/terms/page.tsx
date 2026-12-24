@@ -16,7 +16,7 @@ export default function TermsPage() {
         <div className="container max-w-3xl py-16 md:py-24">
           <h1 className="font-heading text-4xl md:text-5xl">Terms of Use</h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            Last updated: December 23, 2026
+            Last updated: December 24, 2026
           </p>
 
           <div className="mt-10 space-y-8 leading-7 text-muted-foreground">
@@ -61,17 +61,50 @@ export default function TermsPage() {
             </section>
 
             <section>
+              <h2 className="text-xl font-bold text-foreground">Team workspaces</h2>
+              <p className="mt-2">
+                Signed-in users can create team workspaces and invite
+                others by email as editors (can create, edit and delete
+                shared cloud projects, media and scheduled posts) or
+                viewers (read-only). The workspace owner manages members,
+                invites and the brand kit, and can transfer ownership to
+                another member. Content saved into a workspace is visible
+                to all its members, and members can see each other&apos;s
+                email addresses — only invite people you trust, and only
+                share content you have the rights to share. Removing a
+                member or leaving ends access to the workspace&apos;s
+                shared content; it does not delete that content or anyone&apos;s
+                personal projects. Seat limits follow the workspace
+                owner&apos;s plan (Free is personal-only; Creator and Pro
+                include team seats — see Pricing). While paid plans are
+                not yet open, beta seat limits may be more generous;
+                downgrading never removes existing members, it only
+                blocks new invites over the limit. Workspace deletion is
+                not available in the beta.
+              </p>
+            </section>
+
+            <section>
               <h2 className="text-xl font-bold text-foreground">Subscriptions, billing, and refunds</h2>
               <p className="mt-2">
                 Where paid plans are enabled, Creator and Pro are monthly
-                subscriptions billed through Paystack (NGN) or Stripe (USD) —
-                hosted checkout only; card details never touch VidBuilder.
-                Prices shown at checkout are the prices charged; beta pricing
-                may change before paid plans open, and any change applies
-                from the next billing period, not retroactively. You can
-                cancel anytime from the Billing page: cancellation takes
-                effect at the end of the paid period, paid features stay
-                until then, and downgrading never deletes your projects,
+                or annual subscriptions billed through Paystack (NGN) or
+                Stripe (USD) — hosted checkout only; card details never
+                touch VidBuilder. Annual billing is charged once a year
+                (priced at 10× the monthly price — two months free — unless
+                the Pricing page shows otherwise) and renews yearly until
+                cancelled; monthly plans renew monthly. One paid
+                subscription per account: switch plan or billing interval
+                from the Billing page instead of subscribing twice, and
+                where a provider cannot change a plan in place we will say
+                so rather than double-charge you. Prices shown at checkout
+                are the prices charged; beta pricing may change before paid
+                plans open, and any change applies from the next billing
+                period, not retroactively. You can cancel anytime from the
+                Billing page: cancellation takes effect at the end of the
+                paid period (the full paid year on annual plans), paid
+                features stay until then, and downgrading never deletes
+                your projects,
                 media, or schedule entries — over-limit content stays
                 readable/exportable, only creating new cloud content is
                 blocked. If a renewal payment fails, paid features continue

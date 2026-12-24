@@ -24,7 +24,7 @@ export function SiteHeader() {
                         href="/#how-it-works"
                         className="transition-colors hover:text-foreground/80 text-foreground/60"
                     >
-                        How it will work
+                        How it works
                     </Link>
                     <Link
                         href="/pricing"

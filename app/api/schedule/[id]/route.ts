@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError, readJson, requireUser } from "@/lib/server/http";
-import { isError, serializePost, updateScheduledPost } from "@/lib/server/schedule-services";
+import { deleteScheduledPost, getScheduledPost, isError, updateScheduledPost } from "@/lib/server/schedule-services";
 
 type Ctx = { params: Promise<{ id: string }> };
 
+/** Scope resolved from the row; workspace viewers are read-only. */
 export async function GET(req: NextRequest, ctx: Ctx) {
   const auth = await requireUser(req);
   if (auth instanceof NextResponse) return auth;
   const { id } = await ctx.params;
-  const post = await auth.store.getScheduledPost(auth.user.id, id);
-  if (!post) return jsonError(404, "Scheduled post not found.");
-  return NextResponse.json({ post: serializePost(post) });
+  const result = await getScheduledPost(auth.store, auth.user, id);
+  if (isError(result)) return jsonError(result.status, result.error);
+  return NextResponse.json({ post: result });
 }
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
@@ -34,7 +35,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   const auth = await requireUser(req);
   if (auth instanceof NextResponse) return auth;
   const { id } = await ctx.params;
-  const deleted = await auth.store.deleteScheduledPost(auth.user.id, id);
-  if (!deleted) return jsonError(404, "Scheduled post not found.");
-  return NextResponse.json({ ok: true });
+  const result = await deleteScheduledPost(auth.store, auth.user, id);
+  if (isError(result)) return jsonError(result.status, result.error);
+  return NextResponse.json(result);
 }

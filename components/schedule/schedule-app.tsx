@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays, Copy, Download, List, Mail, Plus, Trash2, Upload,
@@ -30,13 +30,16 @@ import { listProjects } from "@/lib/editor/db";
 import type { Project } from "@/lib/editor/types";
 import { newId } from "@/lib/editor/types";
 import {
-  bulkSchedule, canTransition, copyTextForPost, findConflicts, formatInTz,
+  aspectRatioNoteForPlatform, bulkSchedule, canTransition, copyTextForPost, findConflicts, formatInTz,
   isDueSoon, isOverdue, packZip, planBulk, postPackText, scheduleCsv, scheduleIcs,
   suggestedFileName, utcToZonedParts, validatePostInput, zonedTimeToUtc,
   PLATFORMS, PLATFORM_LABEL, POST_STATUSES,
   type ConflictMode, type Platform, type PostStatus, type ScheduledPost, type ScheduledPostInput,
 } from "@/lib/schedule/logic";
 import { deleteLocalPost, listLocalPosts, saveLocalPost } from "@/lib/schedule/local";
+import {
+  WorkspaceSwitcher, useWorkspaces,
+} from "@/components/workspaces/workspace-switcher";
 
 const inputCls = "w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 const labelCls = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
@@ -102,10 +105,17 @@ export function ScheduleApp() {
   const [planInfo, setPlanInfo] = useState<{ planName: string; bulkQueue: boolean; scheduledPosts: number; maxScheduledPosts: number } | null>(null);
 
   const cloudMode = Boolean(me?.user);
+  const ws = useWorkspaces(cloudMode);
+  const activeWorkspace = ws.active;
+  const readOnly = activeWorkspace?.role === "viewer";
+  const activeWorkspaceIdRef = useRef<string | null>(null);
+  useEffect(() => { activeWorkspaceIdRef.current = ws.activeId; }, [ws.activeId]);
 
   const refresh = useCallback(async (signedIn: boolean) => {
     if (signedIn) {
-      const res = await fetch("/api/schedule").catch(() => null);
+      const scope = activeWorkspaceIdRef.current
+        ? `?workspaceId=${encodeURIComponent(activeWorkspaceIdRef.current)}` : "";
+      const res = await fetch(`/api/schedule${scope}`).catch(() => null);
       if (res?.ok) setPosts((await res.json()).posts ?? []);
       else setNotice("Could not load cloud schedule — check your connection.");
     } else {
@@ -145,14 +155,28 @@ export function ScheduleApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Workspace selection loads async after sign-in; reload the queue in
+  // the selected scope (personal until a workspace is chosen).
+  const wsLoaded = ws.loaded;
+  const wsActiveId = ws.activeId;
+  useEffect(() => {
+    if (cloudMode && wsLoaded) void refresh(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudMode, wsLoaded, wsActiveId]);
+
   function openFormForProject(p: Project, tz: string) {
+    // Default platform follows the project's aspect ratio (16:9 → YouTube,
+    // otherwise TikTok); the ratio/platform note is seeded into Notes so
+    // posting packs carry it. Both stay editable — nothing auto-posts.
+    const platform: Platform = p.settings?.aspectRatio === "16:9" ? "youtube" : "tiktok";
     setForm({
       id: null, localProjectId: p.id, projectTitle: p.title,
-      platform: "tiktok", date: todayStr(), time: "19:00", timezone: tz === "UTC" ? "Europe/Berlin" : tz,
+      platform, date: todayStr(), time: "19:00", timezone: tz === "UTC" ? "Europe/Berlin" : tz,
       status: "scheduled",
       title: p.packaging.title || p.title,
       caption: p.packaging.caption, hashtags: p.packaging.hashtags,
-      notes: "", postedUrl: "",
+      notes: aspectRatioNoteForPlatform(platform, p.settings?.aspectRatio).note,
+      postedUrl: "",
     });
     setFormWarnings([]);
   }
@@ -167,13 +191,17 @@ export function ScheduleApp() {
   const overdue = posts.filter((p) => isOverdue(p));
   const dueSoon = posts.filter((p) => isDueSoon(p));
   const handoff = posts.find((p) => p.id === handoffId) ?? null;
+  const formProject = form ? projects.find((p) => p.id === form.localProjectId) : undefined;
+  const formRatioNote = form && formProject
+    ? aspectRatioNoteForPlatform(form.platform, formProject.settings?.aspectRatio)
+    : null;
 
   async function persist(input: ScheduledPostInput, id: string | null, force = false): Promise<boolean> {
     if (cloudMode) {
       const res = await fetch(id ? `/api/schedule/${id}` : "/api/schedule", {
         method: id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ post: input, force }),
+        body: JSON.stringify({ post: input, force, workspaceId: ws.activeId ?? undefined }),
       }).catch(() => null);
       const data = await res?.json().catch(() => ({}));
       if (res?.status === 409 && !force) {
@@ -285,6 +313,7 @@ export function ScheduleApp() {
     const items = projects.filter((p) => bulkSelected.includes(p.id)).map((p) => ({
       projectId: null, localProjectId: p.id, projectTitle: p.title,
       title: p.packaging.title || p.title, caption: p.packaging.caption, hashtags: p.packaging.hashtags,
+      notes: aspectRatioNoteForPlatform(bulkPlatform, p.settings?.aspectRatio).note,
     }));
     if (!items.length) { setNotice("Select at least one project for the bulk queue."); return; }
     setBulkPreview(bulkSchedule(items, bulkPlatform, bulkStart, bulkTime, bulkTz));
@@ -295,7 +324,7 @@ export function ScheduleApp() {
     if (cloudMode) {
       const res = await fetch("/api/schedule/bulk", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ posts: bulkPreview, mode: bulkMode }),
+        body: JSON.stringify({ posts: bulkPreview, mode: bulkMode, workspaceId: ws.activeId ?? undefined }),
       }).catch(() => null);
       const data = await res?.json().catch(() => ({}));
       if (!res?.ok) { setNotice(data.error ?? "Bulk queue failed — nothing was added."); return; }
@@ -355,19 +384,39 @@ export function ScheduleApp() {
         <CalendarDays className="h-6 w-6" />
         <h1 className="text-xl font-bold">Posting schedule
           <span className="ml-2 text-sm font-medium text-muted-foreground">
-            {cloudMode ? "cloud queue (synced)" : "local queue — saves in this browser"}
+            {cloudMode
+              ? (activeWorkspace ? `${activeWorkspace.name} queue (shared)` : "cloud queue (synced)")
+              : "local queue — saves in this browser"}
           </span>
         </h1>
         <span className="ml-auto flex gap-2">
           <Button size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}><List className="mr-1 h-4 w-4" /> Agenda</Button>
           <Button size="sm" variant={view === "month" ? "default" : "outline"} onClick={() => setView("month")}><CalendarDays className="mr-1 h-4 w-4" /> Month</Button>
-          <Button size="sm" onClick={() => setForm({
+          <Button size="sm" disabled={readOnly} onClick={() => setForm({
             id: null, localProjectId: "", projectTitle: "", platform: "tiktok",
             date: todayStr(), time: "19:00", timezone: "Europe/Berlin", status: "scheduled",
             title: "", caption: "", hashtags: "", notes: "", postedUrl: "",
           })}><Plus className="mr-1 h-4 w-4" /> Add post</Button>
         </span>
       </div>
+
+      {cloudMode && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <WorkspaceSwitcher
+            workspaces={ws.workspaces}
+            activeId={ws.activeId}
+            onChange={(id) => { ws.select(id); setForm(null); }}
+          />
+          {activeWorkspace && (
+            <span className="text-sm text-muted-foreground">
+              {activeWorkspace.scheduledCount}
+              {activeWorkspace.maxScheduledPosts ? `/${activeWorkspace.maxScheduledPosts}` : ""} active
+              {" "}· quotas follow the owner&apos;s{activeWorkspace.ownerPlanName ? ` ${activeWorkspace.ownerPlanName}` : ""} plan
+              {readOnly ? " · viewer access is read-only" : ""}
+            </span>
+          )}
+        </div>
+      )}
 
       <p className="mb-4 text-sm text-muted-foreground">
         This is a planner: VidBuilder does <strong>not</strong> post to TikTok, Instagram, or WoopSocial for you.
@@ -469,6 +518,11 @@ export function ScheduleApp() {
                 </select></label>
             </div>
           </div>
+          {formRatioNote && (
+            <p className="text-xs text-muted-foreground">
+              Aspect ratio: {formRatioNote.note} VidBuilder does not post or convert it for you.
+            </p>
+          )}
           <label className="block space-y-1"><span className={labelCls}>Post title</span>
             <input className={inputCls} value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
@@ -541,7 +595,10 @@ export function ScheduleApp() {
           {filtered.length === 0 && (
             <p className="rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
               Nothing in this queue yet. Add a post, bulk-queue your stockpile below,
-              or tap “Schedule” on a project in the editor.
+              or tap “Schedule” on a project in the editor. No project yet?{" "}
+              <Link href="/editor?onboarding=1" className="underline">
+                Make your first short with the guided sample
+              </Link>.
             </p>
           )}
           {filtered.map((p) => (
@@ -564,16 +621,16 @@ export function ScheduleApp() {
                 <a href={p.postedUrl} target="_blank" rel="noreferrer" className="text-sm underline">{p.postedUrl}</a>
               )}
               <div className="mt-2 flex flex-wrap gap-2 text-sm">
-                <Button size="sm" variant="outline" onClick={() => editPost(p)}>Edit</Button>
-                <Button size="sm" variant="outline" onClick={() => duplicate(p)}>Duplicate</Button>
+                <Button size="sm" variant="outline" disabled={readOnly} onClick={() => editPost(p)}>Edit</Button>
+                <Button size="sm" variant="outline" disabled={readOnly} onClick={() => duplicate(p)}>Duplicate</Button>
                 {(p.status === "scheduled" || p.status === "draft") && (
-                  <Button size="sm" variant="outline" onClick={() => setStatus(p, "ready")}>Mark ready</Button>
+                  <Button size="sm" variant="outline" disabled={readOnly} onClick={() => setStatus(p, "ready")}>Mark ready</Button>
                 )}
                 {p.status !== "posted" && p.status !== "cancelled" && (
-                  <Button size="sm" variant="outline" onClick={() => setStatus(p, "posted")}>Mark posted</Button>
+                  <Button size="sm" variant="outline" disabled={readOnly} onClick={() => setStatus(p, "posted")}>Mark posted</Button>
                 )}
                 {p.status !== "cancelled" && p.status !== "posted" && (
-                  <Button size="sm" variant="outline" onClick={() => setStatus(p, "cancelled")}>Cancel</Button>
+                  <Button size="sm" variant="outline" disabled={readOnly} onClick={() => setStatus(p, "cancelled")}>Cancel</Button>
                 )}
                 <Button size="sm" variant="outline"
                   onClick={() => navigator.clipboard.writeText(copyTextForPost(p)).then(() => setNotice("Caption copied."))}>
@@ -587,11 +644,11 @@ export function ScheduleApp() {
                   WoopSocial handoff
                 </Button>
                 {cloudMode && (
-                  <Button size="sm" variant="outline" onClick={() => remind(p)}>
+                  <Button size="sm" variant="outline" disabled={readOnly} onClick={() => remind(p)}>
                     <Mail className="mr-1 h-3.5 w-3.5" /> Email me a reminder
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => remove(p)}>
+                <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => remove(p)}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -638,7 +695,7 @@ export function ScheduleApp() {
       {/* Bulk queue */}
       <section className="mb-6 space-y-3 rounded-lg border border-border p-4">
         <h2 className="font-semibold">Bulk queue — one per day</h2>
-        {cloudMode && planInfo && (
+        {cloudMode && !activeWorkspace && planInfo && (
           <p className="text-sm text-muted-foreground">
             {planInfo.planName} plan · {planInfo.scheduledPosts}/{planInfo.maxScheduledPosts} active scheduled posts.{" "}
             {!planInfo.bulkQueue && (
@@ -648,12 +705,24 @@ export function ScheduleApp() {
             )}
           </p>
         )}
+        {activeWorkspace && (
+          <p className="text-sm text-muted-foreground">
+            Bulk queueing into the {activeWorkspace.name} workspace
+            {readOnly ? " is unavailable with viewer access." : " — entries are shared with the team."}
+          </p>
+        )}
         <p className="text-sm text-muted-foreground">
           Pick projects in posting order; each gets the next day at the same time
           (your stockpile pattern, e.g. 19:00 Europe/Berlin). Captions come from each
           project&apos;s packaging and stay editable per entry afterwards.
         </p>
-        {projects.length === 0 && <p className="text-sm text-muted-foreground">No local projects yet — create some in the editor first.</p>}
+        {projects.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No local projects yet — create some in the{" "}
+            <Link href="/editor?onboarding=1" className="underline">editor</Link>{" "}
+            first (the guided sample takes you to a first export).
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {projects.map((p) => {
             const idx = bulkSelected.indexOf(p.id);
@@ -709,7 +778,7 @@ export function ScheduleApp() {
               })}
             </ul>
             <div className="flex gap-2">
-              <Button size="sm" onClick={confirmBulk}>Confirm queue ({bulkPreview.length})</Button>
+              <Button size="sm" disabled={readOnly} onClick={confirmBulk}>Confirm queue ({bulkPreview.length})</Button>
               <Button size="sm" variant="outline" onClick={() => setBulkPreview(null)}>Cancel</Button>
             </div>
           </div>

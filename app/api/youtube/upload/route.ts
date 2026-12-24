@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     return jsonError(400, "Choose the exported MP4 file to upload.");
   }
   if (file.size > YOUTUBE_MAX_UPLOAD_BYTES) {
-    return jsonError(400, `File is over ${YOUTUBE_MAX_UPLOAD_BYTES / 1048576} MB — export at 720×1280 or upload manually in YouTube Studio.`);
+    return jsonError(400, `File is over ${YOUTUBE_MAX_UPLOAD_BYTES / 1048576} MB — export at the 720 tier or upload manually in YouTube Studio.`);
   }
   const privacyRaw = String(form.get("privacy") ?? "private");
   const privacy = privacyRaw === "public" || privacyRaw === "unlisted" ? privacyRaw : "private";

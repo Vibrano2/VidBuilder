@@ -35,7 +35,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:migrate": "node scripts/migrate.mjs"
+    "db:migrate": "node scripts/migrate.mjs",
+    "icons": "node scripts/generate-icons.mjs"
   },
   "version": "0.1.0"
 }

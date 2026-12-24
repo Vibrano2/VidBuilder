@@ -1,4 +1,4 @@
-import { Calendar, Captions, Clapperboard, Mail, Smartphone, Zap } from "lucide-react"
+import { Calendar, Captions, Clapperboard, Download, Mail, Music, Smartphone, Users, Zap } from "lucide-react"
 
 const features = [
     {
@@ -16,7 +16,20 @@ const features = [
     {
         icon: Smartphone,
         title: "Multi-Platform",
-        description: "Output sized and formatted for YouTube Shorts, TikTok, and Instagram Reels.",
+        description: "9:16 for TikTok, Reels and Shorts, 1:1 square for feeds, or 16:9 for regular YouTube — templates and captions reflow to the frame. You upload; no auto-posting to TikTok or Instagram.",
+        status: "Beta",
+    },
+    {
+        icon: Users,
+        title: "Team Workspaces",
+        description: "Shared cloud projects, media and posting schedule with owner, editor and viewer roles, email invites, and a brand kit (logo, colours, defaults) for new projects. Needs a cloud account; seats follow the owner's plan.",
+        status: "Beta",
+    },
+    {
+        icon: Download,
+        title: "Install & Offline",
+        description: "Install VidBuilder to your home screen. The editor and schedule work offline in local mode once loaded; sign-in, cloud sync, AI assist and billing still need a connection.",
+        status: "Beta",
     },
     {
         icon: Mail,
@@ -29,9 +42,16 @@ const features = [
         description: "Cloud rendering designed to take a video from prompt to finished file quickly.",
     },
     {
+        icon: Music,
+        title: "Music & Sound Effects",
+        description: "6 built-in music loops and 5 per-scene sound effects, synthesized in your browser — free to use in your videos, no credit required. Music sits at half the voice level by default. Or upload your own track.",
+        status: "Beta",
+    },
+    {
         icon: Captions,
         title: "Captions & Branding",
-        description: "Burned-in subtitles, translations, and your own branding on every video.",
+        description: "7 templates (news, quote, listicle, tutorial and more), 5 caption style presets with word animation, scene transitions, title/lower-third overlays, and your logo watermark.",
+        status: "Beta",
     },
 ]
 

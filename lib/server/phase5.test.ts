@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { getPlans, resolveEntitlement } from "@/lib/billing/plans";
+import { getPlans, planFeatureLines, resolveEntitlement } from "@/lib/billing/plans";
 import { getConfig } from "./config";
 import { MemoryStore } from "./memory-store";
 import {
@@ -16,7 +16,7 @@ import {
   checkExportQuota, createCloudProject, presignUpload, recordExport, usageSummary,
 } from "./services";
 import { bulkCreateScheduledPosts, createScheduledPost } from "./schedule-services";
-import { emptyProject } from "@/lib/editor/types";
+import { TEMPLATE_IDS, emptyProject } from "@/lib/editor/types";
 
 const NOW = new Date("2026-12-23T12:00:00Z");
 const day = 24 * 60 * 60 * 1000;
@@ -48,7 +48,7 @@ async function setup() {
 async function grantCreator(store: MemoryStore, userId: string, periodEnd = plus(30 * day)) {
   return store.upsertSubscription({
     userId, provider: "paystack", providerCustomerId: "123",
-    providerSubscriptionId: "SUB_fake_1", plan: "creator", status: "active",
+    providerSubscriptionId: "SUB_fake_1", plan: "creator", status: "active", interval: "monthly",
     currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false, metadata: {},
   }, NOW);
 }
@@ -143,9 +143,13 @@ describe("entitlement resolution", () => {
     expect(beta.quotas.bulkQueue).toBe(true);
     expect(beta.quotas.export1080).toBe(true);
     expect(beta.quotas.maxProjects).toBe(20);
+    // All templates (incl. the Slice 2 additions) are beta-open…
+    expect(beta.quotas.templates).toEqual([...TEMPLATE_IDS]);
     const live = await entitlementFor(store, config, user, NOW);
     expect(live.quotas.bulkQueue).toBe(false);
     expect(live.quotas.export1080).toBe(false);
+    // …but paid once payments open: Free keeps Faceless Story signed in.
+    expect(live.quotas.templates).toEqual(["faceless-story"]);
   });
 });
 
@@ -171,7 +175,18 @@ describe("quota enforcement per tier", () => {
     const blocked = await recordExport(store, config, user, null, "1080x1920", NOW);
     expect(isError(blocked) && blocked.status).toBe(403);
     expect(isError(await recordExport(store, config, user, null, "720x1280", NOW))).toBe(false);
+    // 1080 tier is gated at every aspect ratio; the 720 tier is not,
+    // including landscape 1280x720 whose long side exceeds 1080.
+    for (const res of ["1080x1080", "1920x1080"]) {
+      const check = await checkExportQuota(store, config, user, NOW, res);
+      expect(check.allowed).toBe(false);
+      expect(check.reason).toBe("1080-requires-paid-plan");
+    }
+    for (const res of ["720x720", "1280x720"]) {
+      expect((await checkExportQuota(store, config, user, NOW, res)).allowed).toBe(true);
+    }
     await grantCreator(store, user.id);
+    expect((await checkExportQuota(store, config, user, NOW, "1920x1080")).allowed).toBe(true);
     expect((await checkExportQuota(store, config, user, NOW, "1080x1920")).allowed).toBe(true);
   });
 
@@ -212,7 +227,7 @@ describe("quota enforcement per tier", () => {
     // Downgrade: entries remain, new creation blocked again.
     await store.upsertSubscription({
       userId: user.id, provider: "paystack", providerCustomerId: "123",
-      providerSubscriptionId: "SUB_fake_1", plan: "creator", status: "cancelled",
+      providerSubscriptionId: "SUB_fake_1", plan: "creator", status: "cancelled", interval: "monthly",
       currentPeriodEnd: plus(-day), cancelAtPeriodEnd: true, metadata: {},
     }, NOW);
     expect((await store.listScheduledPosts(user.id)).length).toBe(3);
@@ -252,7 +267,7 @@ describe("checkout", () => {
     const sent = JSON.parse(String(calls[0].init?.body));
     expect(sent.plan).toBe("PLN_fake_creator");
     expect(sent.amount).toBe(config.plans.creator.priceNgnKobo); // not client amount
-    expect(sent.metadata).toEqual({ user_id: user.id, plan: "creator" });
+    expect(sent.metadata).toEqual({ user_id: user.id, plan: "creator", interval: "monthly" });
     expect(calls[0].init?.headers).toMatchObject({ Authorization: "Bearer sk_test_fake_paystack" });
   });
 
@@ -478,7 +493,7 @@ describe("Stripe webhooks", () => {
     const { store, user } = await setup();
     await store.upsertSubscription({
       userId: user.id, provider: "stripe", providerCustomerId: "cus_fake_1",
-      providerSubscriptionId: "sub_fake_2", plan: "creator", status: "active",
+      providerSubscriptionId: "sub_fake_2", plan: "creator", status: "active", interval: "monthly",
       currentPeriodEnd: plus(1 * day), cancelAtPeriodEnd: false,
       metadata: { stripeItemId: "si_fake_2" },
     }, NOW);
@@ -531,7 +546,7 @@ describe("cancel / change plan / admin", () => {
     const { store, user } = await setup();
     await store.upsertSubscription({
       userId: user.id, provider: "stripe", providerCustomerId: "cus_fake_1",
-      providerSubscriptionId: "sub_fake_3", plan: "creator", status: "active",
+      providerSubscriptionId: "sub_fake_3", plan: "creator", status: "active", interval: "monthly",
       currentPeriodEnd: plus(15 * day), cancelAtPeriodEnd: false,
       metadata: { stripeItemId: "si_fake_3" },
     }, NOW);
@@ -548,7 +563,7 @@ describe("cancel / change plan / admin", () => {
     const { store, user } = await setup();
     await store.upsertSubscription({
       userId: user.id, provider: "stripe", providerCustomerId: "cus_fake_1",
-      providerSubscriptionId: "sub_fake_4", plan: "creator", status: "active",
+      providerSubscriptionId: "sub_fake_4", plan: "creator", status: "active", interval: "monthly",
       currentPeriodEnd: plus(15 * day), cancelAtPeriodEnd: false,
       metadata: { stripeItemId: "si_fake_4" },
     }, NOW);
@@ -592,5 +607,16 @@ describe("cancel / change plan / admin", () => {
     expect(summary.mrrEstimate.ngnKobo).toBe(config.plans.creator.priceNgnKobo);
     expect(summary.mrrEstimate.usdCents).toBe(0);
     expect(summary.subscribers.length).toBe(2);
+  });
+});
+
+describe("template plan gating", () => {
+  it("paid plans include every template; feature lines say so truthfully", () => {
+    const plans = getPlans({});
+    expect(plans.creator.quotas.templates).toEqual([...TEMPLATE_IDS]);
+    expect(plans.pro.quotas.templates).toEqual([...TEMPLATE_IDS]);
+    expect(plans.free.quotas.templates).toEqual(["faceless-story"]);
+    expect(planFeatureLines(plans.creator)).toContain(`All ${TEMPLATE_IDS.length} templates`);
+    expect(planFeatureLines(plans.free).join(" ")).toContain("all templates on paid plans");
   });
 });

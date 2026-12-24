@@ -25,7 +25,7 @@ const storageConfig = getConfig({
 
 function mockMailer() {
   const sent: { email: string; code: string }[] = [];
-  const mailer: Mailer = { async sendOtp(email, code) { sent.push({ email, code }); }, async sendScheduleReminder() {} };
+  const mailer: Mailer = { async sendOtp(email, code) { sent.push({ email, code }); }, async sendScheduleReminder() {}, async sendWorkspaceInvite() {} };
   return { mailer, sent };
 }
 const t0 = new Date("2026-12-23T12:00:00Z");

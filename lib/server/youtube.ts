@@ -172,7 +172,7 @@ export async function uploadToYoutube(
   if (!input.title.trim() || input.title.length > 100) return err(400, "YouTube title is required (100 characters max).");
   if (input.bytes.length === 0) return err(400, "Choose the exported MP4 file to upload.");
   if (input.bytes.length > YOUTUBE_MAX_UPLOAD_BYTES) {
-    return err(400, `File is over ${YOUTUBE_MAX_UPLOAD_BYTES / 1048576} MB — export at 720×1280 or upload manually in YouTube Studio.`);
+    return err(400, `File is over ${YOUTUBE_MAX_UPLOAD_BYTES / 1048576} MB — export at the 720 tier or upload manually in YouTube Studio.`);
   }
   if (input.publishAt && new Date(input.publishAt).getTime() <= now.getTime()) {
     return err(400, "Scheduled publish time must be in the future.");

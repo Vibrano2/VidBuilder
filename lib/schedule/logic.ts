@@ -26,6 +26,10 @@ export interface ScheduledPost {
   hashtags: string;
   notes: string;
   postedUrl: string | null;
+  /** Team workspace this cloud entry belongs to (Slice 6). Absent/null
+   * = personal cloud queue or local queue, as before. Server-set from
+   * the request scope — a client value never grants access. */
+  workspaceId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -35,6 +39,37 @@ export type ScheduledPostInput = Omit<ScheduledPost, "id" | "createdAt" | "updat
 export const PLATFORM_LABEL: Record<Platform, string> = {
   tiktok: "TikTok", youtube: "YouTube Shorts", instagram: "Instagram Reels",
 };
+
+/**
+ * Truthful aspect-ratio suitability for a planned platform. Guidance only:
+ * nothing here posts or converts anything — a mismatched ratio is the
+ * user's call, the note just says what the platform will likely do.
+ */
+export function aspectRatioNoteForPlatform(
+  platform: Platform,
+  aspectRatio: string | undefined,
+): { suitable: boolean; note: string } {
+  const ratio = aspectRatio === "1:1" || aspectRatio === "16:9" ? aspectRatio : "9:16";
+  const label = PLATFORM_LABEL[platform];
+  if (ratio === "9:16") {
+    return { suitable: true, note: `9:16 vertical — full-screen format for ${label}.` };
+  }
+  if (ratio === "1:1") {
+    return {
+      suitable: false,
+      note: `1:1 square — ${label} is vertical-first and may letterbox or crop it; square suits feed posts better. Export a 9:16 version for full-screen, or post as-is knowingly.`,
+    };
+  }
+  return platform === "youtube"
+    ? {
+        suitable: false,
+        note: "16:9 landscape — that is a regular YouTube video, not a Short. Upload it as a regular video (or export 9:16 for Shorts); this planner entry does not convert it.",
+      }
+    : {
+        suitable: false,
+        note: `16:9 landscape — not a full-screen ${label} format; it will sit letterboxed in the vertical feed. Export a 9:16 version for ${label}, or use the 16:9 file for regular YouTube.`,
+      };
+}
 
 /** Guidance limits (check-at-setup: platforms change these). Hard caps are
  * enforced; hashtag count is guidance only. */
@@ -195,6 +230,8 @@ export interface BulkItem {
   title: string;
   caption: string;
   hashtags: string;
+  /** Seeded notes (e.g. the project's aspect-ratio/platform note). */
+  notes?: string;
 }
 
 /** One post per day at a fixed wall-clock time, starting on startDate. */
@@ -210,7 +247,7 @@ export function bulkSchedule(
     timezone,
     status: "scheduled" as PostStatus,
     title: item.title, caption: item.caption, hashtags: item.hashtags,
-    notes: "", postedUrl: null,
+    notes: item.notes ?? "", postedUrl: null,
   }));
 }
 

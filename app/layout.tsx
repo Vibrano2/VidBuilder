@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { PwaClient } from "@/components/pwa/pwa-client";
+import { THEME_COLOR } from "@/lib/pwa/logic";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -36,6 +38,25 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  // PWA (Slice 8): manifest comes from app/manifest.ts; these cover
+  // iOS home-screen installs, which ignore parts of the manifest.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "VidBuilder",
+    statusBarStyle: "black-translucent",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: THEME_COLOR,
 };
 
 export default function RootLayout({
@@ -47,6 +68,7 @@ export default function RootLayout({
     <html lang="en" className={`dark ${inter.variable}`}>
       <body className="font-sans antialiased bg-background text-foreground">
         {children}
+        <PwaClient />
       </body>
     </html>
   );

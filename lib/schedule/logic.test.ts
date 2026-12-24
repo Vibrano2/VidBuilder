@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bulkSchedule, canTransition, crc32, findConflicts, isOverdue, packZip,
+  aspectRatioNoteForPlatform, bulkSchedule, canTransition, crc32, findConflicts, isOverdue, packZip,
   planBulk, scheduleCsv, scheduleIcs, utcToZonedParts, validatePostInput,
   zonedTimeToUtc, type ScheduledPost,
 } from "./logic";
@@ -109,5 +109,42 @@ describe("packs", () => {
     expect(text).toContain("posts/2026-12-24-tiktok-rabbit-story.txt");
     expect(text).toContain("does NOT");
     expect(zip[0]).toBe(0x50); // PK
+  });
+});
+
+describe("aspect ratio platform notes", () => {
+  it("9:16 suits every vertical platform", () => {
+    for (const platform of ["tiktok", "youtube", "instagram"] as const) {
+      const r = aspectRatioNoteForPlatform(platform, "9:16");
+      expect(r.suitable).toBe(true);
+      expect(r.note).toContain("9:16");
+    }
+    // Absent ratio (old project) reads as the original 9:16.
+    expect(aspectRatioNoteForPlatform("tiktok", undefined).suitable).toBe(true);
+  });
+
+  it("16:9 is flagged as regular YouTube, not a Short or full-screen vertical", () => {
+    const yt = aspectRatioNoteForPlatform("youtube", "16:9");
+    expect(yt.suitable).toBe(false);
+    expect(yt.note).toContain("regular YouTube video, not a Short");
+    for (const platform of ["tiktok", "instagram"] as const) {
+      const r = aspectRatioNoteForPlatform(platform, "16:9");
+      expect(r.suitable).toBe(false);
+      expect(r.note).toContain("letterboxed");
+    }
+  });
+
+  it("1:1 warns vertical platforms may letterbox or crop it", () => {
+    const r = aspectRatioNoteForPlatform("instagram", "1:1");
+    expect(r.suitable).toBe(false);
+    expect(r.note).toContain("letterbox or crop");
+  });
+
+  it("bulk queue carries seeded ratio notes into entries", () => {
+    const entries = bulkSchedule(
+      [{ projectId: null, localProjectId: "a", projectTitle: "A", title: "", caption: "", hashtags: "",
+         notes: aspectRatioNoteForPlatform("youtube", "16:9").note }],
+      "youtube", "2026-12-24", "19:00", "Europe/Berlin");
+    expect(entries[0].notes).toContain("16:9");
   });
 });

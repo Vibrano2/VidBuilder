@@ -5,7 +5,10 @@
  * Amounts are checked against config plan prices before activation.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { isPaidPlanId, type PlanId, type SubscriptionStatus } from "@/lib/billing/plans";
+import {
+  isBillingInterval, isPaidPlanId, periodEndFallback, planPriceMinor,
+  type BillingInterval, type PlanId, type SubscriptionStatus,
+} from "@/lib/billing/plans";
 import {
   paystackConfigured, stripeConfigured, type ServerConfig,
 } from "./config";
@@ -34,7 +37,9 @@ const dateOrNull = (v: unknown): Date | null => {
   }
   return null;
 };
-const plus30d = (now: Date) => new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+/** Fallback period end by interval (provider dates win when present). */
+const plusPeriod = (interval: BillingInterval, now: Date) =>
+  periodEndFallback(interval, now);
 
 async function resolveUserId(
   store: Store, metadataUserId: string | null, email: string | null,
@@ -55,10 +60,21 @@ export function verifyPaystackSignature(rawBody: string, signature: string | nul
   return safeEqualHex(expected, signature.trim().toLowerCase());
 }
 
-function paystackPlanFromCode(config: ServerConfig, code: string | null): PlanId | null {
+/** A configured Paystack plan code identifies plan AND interval — the
+ * provider-side source of truth, ahead of checkout metadata. */
+function paystackPlanFromCode(
+  config: ServerConfig, code: string | null,
+): { plan: PlanId; interval: BillingInterval } | null {
   if (!code) return null;
-  if (code === config.billing.paystack.planCreator) return "creator";
-  if (code === config.billing.paystack.planPro) return "pro";
+  const p = config.billing.paystack;
+  if (code === p.planCreator) return { plan: "creator", interval: "monthly" };
+  if (code === p.planPro) return { plan: "pro", interval: "monthly" };
+  if (p.planCreatorAnnual && code === p.planCreatorAnnual) {
+    return { plan: "creator", interval: "annual" };
+  }
+  if (p.planProAnnual && code === p.planProAnnual) {
+    return { plan: "pro", interval: "annual" };
+  }
   return null;
 }
 
@@ -92,13 +108,19 @@ export async function handlePaystackWebhook(
 
   const planFromMeta = isPaidPlanId(metadata.plan) ? metadata.plan : null;
   const planObj = obj(data.plan);
-  const plan = planFromMeta
-    ?? paystackPlanFromCode(config, str(planObj.plan_code) ?? str(data.plan_code));
+  const fromCode = paystackPlanFromCode(
+    config, str(planObj.plan_code) ?? str(data.plan_code));
+  // Plan code (what Paystack will actually bill) beats checkout metadata;
+  // interval likewise, then metadata, then (in upsert) the existing row,
+  // then monthly for legacy events.
+  const plan: PlanId | null = fromCode?.plan ?? planFromMeta;
+  let interval: BillingInterval | null = fromCode?.interval
+    ?? (isBillingInterval(metadata.interval) ? metadata.interval : null);
 
   const record = (meta: Record<string, unknown>) => store.recordPaymentEvent({
     userId, provider: "paystack", eventId, type,
     payloadHash: sha256(rawBody),
-    metadata: { reference, subscriptionCode: subCode, plan, ...meta },
+    metadata: { reference, subscriptionCode: subCode, plan, interval, ...meta },
     processedAt: now,
   }, now);
 
@@ -112,20 +134,37 @@ export async function handlePaystackWebhook(
 
   const upsert = async (
     status: SubscriptionStatus,
-    opts: { periodEnd?: Date | null; cancelAtPeriodEnd?: boolean; extraMeta?: Obj } = {},
+    opts: {
+      /** "renew" = provider next-payment date, else interval fallback. */
+      periodEnd?: Date | null | "renew";
+      cancelAtPeriodEnd?: boolean; extraMeta?: Obj;
+    } = {},
   ) => {
-    if (!userId || !plan) return false;
+    if (!userId) return false;
     const providerSubscriptionId = subCode ?? (reference ? `ref:${reference}` : null);
     if (!providerSubscriptionId) return false;
     const prev = await store.getSubscriptionByProviderId("paystack", providerSubscriptionId);
+    const effectivePlan = plan
+      ?? (prev && isPaidPlanId(prev.plan) ? prev.plan : null);
+    if (!effectivePlan) return false;
+    const effectiveInterval: BillingInterval =
+      interval ?? prev?.interval ?? "monthly";
+    interval = effectiveInterval;
     await store.upsertSubscription({
       userId, provider: "paystack",
       providerCustomerId: customerId ?? prev?.providerCustomerId ?? null,
-      providerSubscriptionId, plan, status,
-      currentPeriodEnd: opts.periodEnd !== undefined
-        ? opts.periodEnd : prev?.currentPeriodEnd ?? plus30d(now),
+      providerSubscriptionId, plan: effectivePlan, status,
+      interval: effectiveInterval,
+      currentPeriodEnd: opts.periodEnd === "renew"
+        ? nextPayment ?? plusPeriod(effectiveInterval, now)
+        : opts.periodEnd !== undefined
+          ? opts.periodEnd
+          : prev?.currentPeriodEnd ?? plusPeriod(effectiveInterval, now),
       cancelAtPeriodEnd: opts.cancelAtPeriodEnd ?? prev?.cancelAtPeriodEnd ?? false,
-      metadata: { ...(prev?.metadata ?? {}), reference, ...(opts.extraMeta ?? {}) },
+      metadata: {
+        ...(prev?.metadata ?? {}), reference, interval: effectiveInterval,
+        ...(opts.extraMeta ?? {}),
+      },
     }, now);
     if (customerId) {
       const user = await store.getUserById(userId);
@@ -147,18 +186,27 @@ export async function handlePaystackWebhook(
   switch (type) {
     case "charge.success": {
       if (!userId || !plan) { ignored = "unlinked charge (unknown user or plan)"; break; }
-      const expected = config.plans[plan].priceNgnKobo;
+      // Amount must match the resolved interval's server price exactly.
+      // With no interval signal (legacy/metadata-less charge), infer it
+      // only from an exact annual-amount match; anything else that is
+      // not the monthly price is a mismatch and never activates.
+      const monthlyKobo = planPriceMinor(config.plans[plan], "monthly", "NGN");
+      const annualKobo = planPriceMinor(config.plans[plan], "annual", "NGN");
+      if (!interval && Number(data.amount) === annualKobo && annualKobo !== monthlyKobo) {
+        interval = "annual";
+      }
+      const expected = planPriceMinor(config.plans[plan], interval ?? "monthly", "NGN");
       if (Number(data.amount) !== expected || data.currency !== "NGN") {
-        ignored = `amount mismatch: got ${String(data.amount)} ${String(data.currency)}, expected ${expected} NGN — not activated`;
+        ignored = `amount mismatch: got ${String(data.amount)} ${String(data.currency)}, expected ${expected} NGN (${interval ?? "monthly"}) — not activated`;
         break;
       }
-      await upsert("active", { periodEnd: nextPayment ?? plus30d(now), cancelAtPeriodEnd: false });
+      await upsert("active", { periodEnd: "renew", cancelAtPeriodEnd: false });
       break;
     }
     case "subscription.create": {
       const emailToken = str(data.email_token);
       const done = await upsert("active", {
-        periodEnd: nextPayment ?? plus30d(now), cancelAtPeriodEnd: false,
+        periodEnd: "renew", cancelAtPeriodEnd: false,
         extraMeta: emailToken ? { emailToken } : {},
       });
       if (!done) ignored = "unlinked subscription.create";
@@ -178,7 +226,7 @@ export async function handlePaystackWebhook(
     case "invoice.update": {
       const invoiceStatus = str(data.status);
       if (invoiceStatus === "success") {
-        await upsert("active", { periodEnd: nextPayment ?? plus30d(now), cancelAtPeriodEnd: false });
+        await upsert("active", { periodEnd: "renew", cancelAtPeriodEnd: false });
       } else if (invoiceStatus === "failed") {
         await upsert("past_due", {});
       } else {
@@ -220,10 +268,30 @@ export function verifyStripeSignature(
   return signatures.some((sig) => safeEqualHex(expected, sig.toLowerCase()));
 }
 
-function stripePlanFromPrice(config: ServerConfig, priceId: string | null): PlanId | null {
+/** A configured Stripe price ID identifies plan AND interval — the
+ * provider-side source of truth, ahead of checkout metadata. */
+function stripePlanFromPrice(
+  config: ServerConfig, priceId: string | null,
+): { plan: PlanId; interval: BillingInterval } | null {
   if (!priceId) return null;
-  if (priceId === config.billing.stripe.priceCreator) return "creator";
-  if (priceId === config.billing.stripe.pricePro) return "pro";
+  const s = config.billing.stripe;
+  if (priceId === s.priceCreator) return { plan: "creator", interval: "monthly" };
+  if (priceId === s.pricePro) return { plan: "pro", interval: "monthly" };
+  if (s.priceCreatorAnnual && priceId === s.priceCreatorAnnual) {
+    return { plan: "creator", interval: "annual" };
+  }
+  if (s.priceProAnnual && priceId === s.priceProAnnual) {
+    return { plan: "pro", interval: "annual" };
+  }
+  return null;
+}
+
+/** Interval from a Stripe price object's recurring.interval, when the
+ * price ID itself is not one of the configured ones. */
+function stripeIntervalFromPriceObject(price: Obj): BillingInterval | null {
+  const recurring = str(obj(price.recurring).interval);
+  if (recurring === "year") return "annual";
+  if (recurring === "month") return "monthly";
   return null;
 }
 
@@ -273,10 +341,15 @@ export async function handleStripeWebhook(
     if (prev) userId = prev.userId;
   }
 
+  let resolvedPlan: PlanId | null = null;
+  let resolvedInterval: BillingInterval | null = null;
   const record = (meta: Record<string, unknown>) => store.recordPaymentEvent({
     userId, provider: "stripe", eventId, type,
     payloadHash: sha256(rawBody),
-    metadata: { subscriptionId: subIdFromObject, customerId, ...meta },
+    metadata: {
+      subscriptionId: subIdFromObject, customerId,
+      plan: resolvedPlan, interval: resolvedInterval, ...meta,
+    },
     processedAt: now,
   }, now);
 
@@ -295,24 +368,34 @@ export async function handleStripeWebhook(
     if (!userId || !providerSubscriptionId) return false;
     const items = obj(subObject.items);
     const firstItem = obj(Array.isArray(items.data) ? items.data[0] : null);
-    const priceId = str(obj(firstItem.price).id);
-    const plan = stripePlanFromPrice(config, priceId)
+    const priceObj = obj(firstItem.price);
+    const priceId = str(priceObj.id);
+    const fromPrice = stripePlanFromPrice(config, priceId);
+    const subMeta = obj(subObject.metadata);
+    const plan = fromPrice?.plan
       ?? (isPaidPlanId(metadata.plan) ? metadata.plan : null)
-      ?? (isPaidPlanId(obj(subObject.metadata).plan) ? obj(subObject.metadata).plan as PlanId : null);
+      ?? (isPaidPlanId(subMeta.plan) ? subMeta.plan as PlanId : null);
     if (!plan) return false;
     const prev = await store.getSubscriptionByProviderId("stripe", providerSubscriptionId);
+    const interval: BillingInterval = fromPrice?.interval
+      ?? stripeIntervalFromPriceObject(priceObj)
+      ?? (isBillingInterval(metadata.interval) ? metadata.interval : null)
+      ?? (isBillingInterval(subMeta.interval) ? subMeta.interval : null)
+      ?? prev?.interval ?? "monthly";
+    resolvedPlan = plan;
+    resolvedInterval = interval;
     const periodEnd = dateOrNull(subObject.current_period_end)
       ?? dateOrNull(firstItem.current_period_end)
-      ?? prev?.currentPeriodEnd ?? plus30d(now);
+      ?? prev?.currentPeriodEnd ?? plusPeriod(interval, now);
     await store.upsertSubscription({
       userId, provider: "stripe",
       providerCustomerId: customerId ?? prev?.providerCustomerId ?? null,
-      providerSubscriptionId, plan,
+      providerSubscriptionId, plan, interval,
       status: statusOverride ?? mapStripeStatus(str(subObject.status)),
       currentPeriodEnd: periodEnd,
       cancelAtPeriodEnd: subObject.cancel_at_period_end === true,
       metadata: {
-        ...(prev?.metadata ?? {}),
+        ...(prev?.metadata ?? {}), interval,
         ...(str(firstItem.id) ? { stripeItemId: str(firstItem.id) } : {}),
         ...(priceId ? { stripePriceId: priceId } : {}),
       },
@@ -332,13 +415,20 @@ export async function handleStripeWebhook(
         break;
       }
       const prev = await store.getSubscriptionByProviderId("stripe", providerSubscriptionId);
+      const interval: BillingInterval =
+        (isBillingInterval(metadata.interval) ? metadata.interval : null)
+        ?? prev?.interval ?? "monthly";
+      resolvedPlan = plan;
+      resolvedInterval = interval;
       await store.upsertSubscription({
         userId, provider: "stripe", providerCustomerId: customerId,
-        providerSubscriptionId, plan,
+        providerSubscriptionId, plan, interval,
         status: prev?.status === "past_due" ? "past_due" : "active",
-        currentPeriodEnd: prev?.currentPeriodEnd ?? plus30d(now),
+        // Subscription object (with the real annual period end) follows
+        // by webhook; until then fall back by interval, not 30 days.
+        currentPeriodEnd: prev?.currentPeriodEnd ?? plusPeriod(interval, now),
         cancelAtPeriodEnd: prev?.cancelAtPeriodEnd ?? false,
-        metadata: { ...(prev?.metadata ?? {}), checkoutSessionId: str(object.id) },
+        metadata: { ...(prev?.metadata ?? {}), interval, checkoutSessionId: str(object.id) },
       }, now);
       await linkCustomer();
       break;
@@ -360,21 +450,36 @@ export async function handleStripeWebhook(
       const prev = await store.getSubscriptionByProviderId("stripe", providerSubscriptionId);
       const lines = obj(object.lines);
       const firstLine = obj(Array.isArray(lines.data) ? lines.data[0] : null);
-      const periodEnd = dateOrNull(obj(firstLine.period).end)
-        ?? prev?.currentPeriodEnd ?? plus30d(now);
-      const plan = (prev && isPaidPlanId(prev.plan) ? prev.plan : null)
-        ?? stripePlanFromPrice(config, str(obj(firstLine.price).id))
+      const linePrice = obj(firstLine.price);
+      const fromPrice = stripePlanFromPrice(config, str(linePrice.id));
+      const plan = fromPrice?.plan
+        ?? (prev && isPaidPlanId(prev.plan) ? prev.plan : null)
         ?? (isPaidPlanId(metadata.plan) ? metadata.plan : null);
       if (!plan) { ignored = "invoice without resolvable plan"; break; }
+      const interval: BillingInterval = fromPrice?.interval
+        ?? stripeIntervalFromPriceObject(linePrice)
+        ?? prev?.interval
+        ?? (isBillingInterval(metadata.interval) ? metadata.interval : null)
+        ?? "monthly";
+      resolvedPlan = plan;
+      resolvedInterval = interval;
+      // Paid: the invoice line period is the new paid period (a full
+      // year on annual). Failed: keep the *paid* period end — adopting
+      // the unpaid line period would grant a free month/year plus grace.
+      const periodEnd = type === "invoice.paid"
+        ? dateOrNull(obj(firstLine.period).end)
+          ?? prev?.currentPeriodEnd ?? plusPeriod(interval, now)
+        : prev?.currentPeriodEnd
+          ?? dateOrNull(obj(firstLine.period).start) ?? now;
       await store.upsertSubscription({
         userId, provider: "stripe",
         providerCustomerId: customerId ?? prev?.providerCustomerId ?? null,
-        providerSubscriptionId, plan,
+        providerSubscriptionId, plan, interval,
         status: type === "invoice.paid" ? "active" : "past_due",
         currentPeriodEnd: periodEnd,
         cancelAtPeriodEnd: prev?.cancelAtPeriodEnd ?? false,
         metadata: {
-          ...(prev?.metadata ?? {}),
+          ...(prev?.metadata ?? {}), interval,
           lastInvoiceId: str(object.id),
           amountPaid: typeof object.amount_paid === "number" ? object.amount_paid : null,
           currency: str(object.currency),

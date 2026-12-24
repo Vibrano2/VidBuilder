@@ -2,23 +2,39 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Clapperboard, Copy, Download, Film, ImagePlus, Music, Pause, Play,
+  Clapperboard, Copy, Download, Film, GraduationCap, ImagePlus, Music, Pause, Play,
   Plus, Search, Trash2, Upload, Volume2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  countWords, distributeDurations, estimateDurationSec, formatTime,
-  packagingText, sceneAtTime, scenesFromScript, totalDurationSec,
+  aspectRatioPlatformNote, countWords, defaultOverlay, distributeDurations,
+  estimateDurationSec, exportSize, formatTime, normalizeProject, packagingText,
+  previewSize, resolveAspectRatio, sceneAtTime, scenesFromScript, totalDurationSec,
 } from "@/lib/editor/logic";
 import { deleteProject, getMedia, listProjects, putMedia, saveProject } from "@/lib/editor/db";
 import { drawFrame, type MediaElement } from "@/lib/editor/draw";
+import {
+  generateSfxSpec, musicLoopDurationSec, scheduleMusicLoop, scheduleSfx,
+  sfxSchedule, volumeLabel,
+} from "@/lib/editor/audio-library";
 import { exportMp4, exportSupport } from "@/lib/editor/export";
 import {
-  TEMPLATES, emptyProject, newId,
-  type MediaRef, type Project, type Scene, type TemplateId,
+  ASPECT_RATIO_INFO, ASPECT_RATIOS, CAPTION_STYLES, CAPTION_STYLE_IDS,
+  DEFAULT_MUSIC_VOLUME, MUSIC_TRACKS, MUSIC_TRACK_IDS, SFX, SFX_IDS, TEMPLATES,
+  TRANSITIONS, emptyProject, newId,
+  type AspectRatio, type CaptionStyleId, type ExportTier, type MediaRef,
+  type MusicTrackId, type OverlayPosition,
+  type OverlayStyle, type Project, type Scene, type SfxId, type TemplateId,
+  type TransitionId, type WatermarkCorner,
 } from "@/lib/editor/types";
 import { fetchMe, type MeState } from "@/components/auth/account-menu";
+import {
+  WorkspaceSwitcher, useWorkspaces,
+} from "@/components/workspaces/workspace-switcher";
+import { applyBrandKit, type WorkspaceRole } from "@/lib/workspaces/brand";
 import { AiPanel } from "@/components/editor/ai-panel";
+import { OnboardingPanel } from "@/components/onboarding/onboarding-panel";
+import { sampleProject } from "@/lib/onboarding/logic";
 import { isDueSoon, isOverdue } from "@/lib/schedule/logic";
 import { listLocalPosts } from "@/lib/schedule/local";
 import Link from "next/link";
@@ -102,7 +118,7 @@ export function EditorApp() {
   const [stockResults, setStockResults] = useState<StockResult[]>([]);
   const [stockError, setStockError] = useState("");
   const [stockBusy, setStockBusy] = useState(false);
-  const [exportRes, setExportRes] = useState<"1080" | "720">("720");
+  const [exportRes, setExportRes] = useState<ExportTier>("720");
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportError, setExportError] = useState("");
@@ -110,10 +126,23 @@ export function EditorApp() {
   const [me, setMe] = useState<MeState | null>(null);
   const [cloudProjects, setCloudProjects] = useState<{ id: string; title: string; updatedAt: string }[]>([]);
   const [cloudId, setCloudId] = useState<string | null>(null);
+  /** Role in the workspace the open cloud project belongs to (null =
+   * personal). Viewers edit locally only — nothing syncs back. */
+  const [cloudRole, setCloudRole] = useState<WorkspaceRole | null>(null);
+  const cloudRoleRef = useRef<WorkspaceRole | null>(null);
+  useEffect(() => { cloudRoleRef.current = cloudRole; }, [cloudRole]);
   const [syncStatus, setSyncStatus] = useState("");
   const [exported, setExported] = useState(false);
   const [dueCount, setDueCount] = useState(0);
+  /** Increments when a help/empty-state entry asks to (re)open the guide. */
+  const [onboardingSignal, setOnboardingSignal] = useState(0);
+  /** Library audition currently playing: "music:<id>" or "sfx:<id>". */
+  const [audition, setAudition] = useState<string | null>(null);
   const [usage, setUsage] = useState<{ exportsToday: number; maxExportsPerDay: number; projects: number; maxProjects: number; storageBytes: number; maxStorageBytes: number; planName?: string; export1080?: boolean; templates?: string[] } | null>(null);
+  const ws = useWorkspaces(Boolean(me?.user));
+  const activeWorkspace = ws.active;
+  const activeWorkspaceRef = useRef(activeWorkspace);
+  useEffect(() => { activeWorkspaceRef.current = activeWorkspace; }, [activeWorkspace]);
   const cloudIdRef = useRef<string | null>(null);
   useEffect(() => { cloudIdRef.current = cloudId; }, [cloudId]);
   const cloudTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -125,13 +154,23 @@ export function EditorApp() {
   const abortRef = useRef<AbortController | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timeRef = useRef(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const auditionRef = useRef<{ node: GainNode; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const previewSynthRef = useRef<GainNode[] | null>(null);
+  const previewMusicGainRef = useRef<GainNode | null>(null);
+  const previewSfxGainRef = useRef<GainNode | null>(null);
   useEffect(() => { timeRef.current = time; }, [time]);
 
   const duration = useMemo(() => (project ? totalDurationSec(project.scenes) : 0), [project]);
   const support = useMemo(() => exportSupport(), []);
+  const aspectRatio = resolveAspectRatio(project?.settings.aspectRatio);
+  const preview = previewSize(aspectRatio);
+  const exportDims = exportSize(aspectRatio, exportRes);
 
   const refreshList = useCallback(async () => {
-    const list = await listProjects().catch(() => []);
+    // normalizeProject fills defaults for fields older saved projects lack
+    // (transitions, overlays, watermark) without changing their appearance.
+    const list = (await listProjects().catch(() => [])).map(normalizeProject);
     setProjects(list);
     return list;
   }, []);
@@ -149,16 +188,29 @@ export function EditorApp() {
       .catch(() => undefined);
   }, [refreshList]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("onboarding") === "1") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOnboardingSignal(1);
+      params.delete("onboarding");
+      const query = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+    }
+  }, []);
+
   const refreshCloud = useCallback(async () => {
-    const res = await fetch("/api/projects").catch(() => null);
+    const scope = activeWorkspaceRef.current
+      ? `?workspaceId=${encodeURIComponent(activeWorkspaceRef.current.id)}` : "";
+    const res = await fetch(`/api/projects${scope}`).catch(() => null);
     if (res?.ok) setCloudProjects((await res.json()).projects ?? []);
     const u = await fetch("/api/usage").catch(() => null);
     if (u?.ok) setUsage((await u.json()).usage ?? null);
   }, []);
 
-  // Fetch cloud state once auth resolves; refreshCloud only sets state after awaits.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (me?.user) void refreshCloud(); }, [me?.user, refreshCloud]);
+  // Fetch cloud state once auth resolves and whenever the active
+  // workspace changes; refreshCloud only sets state after awaits.
+  useEffect(() => { if (me?.user) void refreshCloud(); }, [me?.user, ws.activeId, refreshCloud]);
 
   const patch = useCallback((fn: (p: Project) => Project) => {
     setProject((prev) => {
@@ -168,7 +220,9 @@ export function EditorApp() {
       saveTimer.current = setTimeout(() => {
         saveProject(next).then(refreshList).catch(() => setNotice("Autosave failed — browser storage may be full."));
       }, 500);
-      if (cloudIdRef.current) {
+      if (cloudIdRef.current && cloudRoleRef.current === "viewer") {
+        setSyncStatus("Viewer access — edits stay in this browser and do not sync to the workspace.");
+      } else if (cloudIdRef.current) {
         if (cloudTimer.current) clearTimeout(cloudTimer.current);
         setSyncStatus("Syncing to cloud…");
         cloudTimer.current = setTimeout(() => {
@@ -184,6 +238,122 @@ export function EditorApp() {
       return next;
     });
   }, [refreshList, refreshCloud]);
+
+  // ---- built-in music/SFX synth (preview + audition) ----
+  const ensureAudioCtx = useCallback((): AudioContext | null => {
+    if (typeof window === "undefined" || !("AudioContext" in window)) return null;
+    if (!audioCtxRef.current) audioCtxRef.current = new AudioContext();
+    void audioCtxRef.current.resume().catch(() => undefined);
+    return audioCtxRef.current;
+  }, []);
+
+  const stopAudition = useCallback(() => {
+    if (auditionRef.current) {
+      clearTimeout(auditionRef.current.timer);
+      try { auditionRef.current.node.disconnect(); } catch { /* already gone */ }
+      auditionRef.current = null;
+    }
+    setAudition(null);
+  }, []);
+
+  const stopPreviewSynth = useCallback(() => {
+    previewSynthRef.current?.forEach((node) => {
+      try { node.disconnect(); } catch { /* already gone */ }
+    });
+    previewSynthRef.current = null;
+    previewMusicGainRef.current = null;
+    previewSfxGainRef.current = null;
+  }, []);
+
+  /** Schedule library music + scene SFX for preview from startAt, at the
+   *  same gains the export mix uses. Uploaded music keeps the <audio> path. */
+  const startPreviewSynth = useCallback((startAt: number, proj: Project | null = project) => {
+    stopPreviewSynth();
+    if (!proj) return;
+    const total = totalDurationSec(proj.scenes);
+    const trackId = proj.music ? undefined : proj.libraryMusicId;
+    const hits = sfxSchedule(proj.scenes).filter((h) => h.startSec >= startAt - 0.001);
+    if (!trackId && hits.length === 0) return;
+    const ctx = ensureAudioCtx();
+    if (!ctx) {
+      setNotice("This browser has no WebAudio, so built-in music/SFX cannot preview here. They still render into the export on a browser with WebAudio + AAC.");
+      return;
+    }
+    const t0 = ctx.currentTime + 0.05;
+    const nodes: GainNode[] = [];
+    if (trackId) {
+      const gain = scheduleMusicLoop(ctx, ctx.destination, trackId, {
+        startAt: t0, durationSec: Math.max(0, total - startAt),
+        gain: proj.settings.musicVolume, offsetSec: startAt,
+      });
+      previewMusicGainRef.current = gain;
+      nodes.push(gain);
+    }
+    if (hits.length) {
+      const sfxMaster = ctx.createGain();
+      sfxMaster.gain.value = proj.settings.sfxVolume;
+      sfxMaster.connect(ctx.destination);
+      previewSfxGainRef.current = sfxMaster;
+      nodes.push(sfxMaster);
+      for (const hit of hits) {
+        scheduleSfx(ctx, sfxMaster, hit.sfxId, {
+          startAt: t0 + Math.max(0, hit.startSec - startAt), gain: 1,
+        });
+      }
+    }
+    previewSynthRef.current = nodes;
+  }, [project, ensureAudioCtx, stopPreviewSynth]);
+
+  const pausePlayback = () => {
+    setPlaying(false);
+    voiceRef.current?.pause();
+    musicRef.current?.pause();
+    stopPreviewSynth();
+  };
+
+  const auditionMusic = (id: MusicTrackId) => {
+    const key = `music:${id}`;
+    if (audition === key) { stopAudition(); return; }
+    stopAudition();
+    if (playing) pausePlayback();
+    const ctx = ensureAudioCtx();
+    if (!ctx) { setNotice("This browser has no WebAudio, so the built-in music cannot preview here."); return; }
+    const loopSec = musicLoopDurationSec(id);
+    const node = scheduleMusicLoop(ctx, ctx.destination, id, {
+      startAt: ctx.currentTime + 0.05, durationSec: loopSec * 2,
+      gain: project?.settings.musicVolume ?? DEFAULT_MUSIC_VOLUME,
+    });
+    auditionRef.current = { node, timer: setTimeout(stopAudition, loopSec * 2 * 1000) };
+    setAudition(key);
+  };
+
+  const auditionSfx = (id: SfxId) => {
+    const key = `sfx:${id}`;
+    if (audition === key) { stopAudition(); return; }
+    stopAudition();
+    if (playing) pausePlayback();
+    const ctx = ensureAudioCtx();
+    if (!ctx) { setNotice("This browser has no WebAudio, so sound effects cannot preview here."); return; }
+    const node = scheduleSfx(ctx, ctx.destination, id, {
+      startAt: ctx.currentTime + 0.05,
+      gain: project?.settings.sfxVolume ?? DEFAULT_MUSIC_VOLUME,
+    });
+    auditionRef.current = {
+      node,
+      timer: setTimeout(stopAudition, generateSfxSpec(id).durationSec * 1000 + 100),
+    };
+    setAudition(key);
+  };
+
+  // Live volume: sliders move preview gains immediately, like the export mix.
+  useEffect(() => {
+    if (musicRef.current) musicRef.current.volume = project?.settings.musicVolume ?? DEFAULT_MUSIC_VOLUME;
+    if (previewMusicGainRef.current && project) previewMusicGainRef.current.gain.value = project.settings.musicVolume;
+  }, [project?.settings.musicVolume, project]);
+  useEffect(() => {
+    if (previewSfxGainRef.current && project) previewSfxGainRef.current.gain.value = project.settings.sfxVolume;
+  }, [project?.settings.sfxVolume, project]);
+  useEffect(() => () => { stopAudition(); stopPreviewSynth(); }, [stopAudition, stopPreviewSynth]);
 
   // ---- preview rendering ----
   const renderPreview = useCallback(async (t: number) => {
@@ -206,9 +376,17 @@ export function EditorApp() {
         }
       }
     }
+    let watermark: MediaElement | null = null;
+    if (project.watermark) {
+      const ref = project.watermark;
+      if (!mediaCache.current.has(ref.mediaId)) {
+        mediaCache.current.set(ref.mediaId, await loadMediaElement(ref));
+      }
+      watermark = mediaCache.current.get(ref.mediaId) ?? null;
+    }
     drawFrame(ctx, canvas.width, canvas.height, project,
       at ? project.scenes[at.index] : null, at?.progress ?? 0, media,
-      duration ? t / duration : 0);
+      duration ? t / duration : 0, watermark);
   }, [project, duration]);
 
   useEffect(() => { renderPreview(time); }, [renderPreview, time]);
@@ -226,6 +404,7 @@ export function EditorApp() {
         setPlaying(false);
         voiceRef.current?.pause();
         musicRef.current?.pause();
+        stopPreviewSynth();
         return;
       }
       setTime(next);
@@ -233,7 +412,7 @@ export function EditorApp() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, duration]);
+  }, [playing, duration, stopPreviewSynth]);
 
   const audioUrl = useCallback(async (ref?: MediaRef) => {
     if (!ref) return undefined;
@@ -256,10 +435,9 @@ export function EditorApp() {
   const togglePlay = () => {
     if (!project || duration === 0) return;
     if (playing) {
-      setPlaying(false);
-      voiceRef.current?.pause();
-      musicRef.current?.pause();
+      pausePlayback();
     } else {
+      stopAudition();
       const startAt = time >= duration ? 0 : time;
       setTime(startAt);
       if (voiceRef.current?.src) { voiceRef.current.currentTime = startAt; voiceRef.current.play().catch(() => undefined); }
@@ -268,25 +446,57 @@ export function EditorApp() {
         musicRef.current.volume = project.settings.musicVolume;
         musicRef.current.play().catch(() => undefined);
       }
+      startPreviewSynth(startAt);
       setPlaying(true);
     }
   };
 
   // ---- project actions ----
   const createProject = async () => {
-    const p = emptyProject();
+    stopAudition();
+    pausePlayback();
+    // New projects in a workspace start from its brand kit (logo →
+    // watermark, colours → accent, default template/caption style).
+    const p = activeWorkspace
+      ? applyBrandKit(emptyProject(), activeWorkspace.brandKit)
+      : emptyProject();
     await saveProject(p);
     await refreshList();
     setProject(p);
     setCloudId(null);
-    setSyncStatus("");
+    setCloudRole(null);
+    setSyncStatus(activeWorkspace
+      ? `New project with the ${activeWorkspace.name} brand kit applied. Save it to the workspace cloud to share it.`
+      : "");
     setTime(0);
   };
 
+  /** Onboarding sample: reopen the existing sample if it is still in
+   * this browser, otherwise create a fresh editable copy. Local only —
+   * saving it to cloud/workspace stays the user's explicit choice. */
+  const openSampleProject = async (sampleProjectId: string | null): Promise<string> => {
+    stopAudition();
+    pausePlayback();
+    const existing = sampleProjectId
+      ? projects.find((p) => p.id === sampleProjectId)
+      : undefined;
+    const sample = existing ?? sampleProject();
+    if (!existing) {
+      await saveProject(sample);
+      await refreshList();
+    }
+    setProject(sample);
+    setCloudId(null);
+    setCloudRole(null);
+    setSyncStatus("");
+    setTime(0);
+    setSelectedScene(0);
+    setNotice("Sample project open — edit the script to make it yours, add a voice or visuals, then export. Delete it any time.");
+    return sample.id;
+  };
+
   const duplicateProject = async (p: Project) => {
-    // Event handler, not render: timestamping the new copy is intended.
-    // eslint-disable-next-line react-hooks/purity
-    const copy: Project = { ...structuredClone(p), id: newId(), title: `${p.title} (copy)`, createdAt: Date.now() };
+    const copy: Project = normalizeProject({ ...structuredClone(p), id: newId(), title: `${p.title} (copy)`, createdAt: Date.now() });
     await saveProject(copy);
     await refreshList();
     setNotice("Project duplicated. Media files are shared with the original.");
@@ -305,12 +515,15 @@ export function EditorApp() {
     setSyncStatus("Uploading to cloud…");
     const res = await fetch("/api/projects", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data: project }),
+      body: JSON.stringify({ data: project, workspaceId: activeWorkspace?.id }),
     }).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
     if (res?.ok) {
       setCloudId(data.project.id);
-      setSyncStatus("Saved to cloud — edits now sync automatically. Your local copy stays untouched.");
+      setCloudRole(activeWorkspace?.role ?? null);
+      setSyncStatus(activeWorkspace
+        ? `Saved to the ${activeWorkspace.name} workspace — editors can now open and edit it. Your local copy stays untouched.`
+        : "Saved to cloud — edits now sync automatically. Your local copy stays untouched.");
       refreshCloud();
     } else {
       setSyncStatus(`Cloud save failed: ${data.error ?? "network error"} (local copy is safe)`);
@@ -321,21 +534,29 @@ export function EditorApp() {
     const res = await fetch(`/api/projects/${id}`).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
     if (!res?.ok) { setNotice(data.error ?? "Could not open that cloud project."); return; }
-    const p = data.project.data as Project;
+    stopAudition();
+    pausePlayback();
+    const p = normalizeProject(data.project.data as Project);
     await saveProject(p); // local copy too — never deletes local data
     await refreshList();
     mediaCache.current.clear();
     setProject(p);
     setCloudId(id);
+    const role = data.project.workspaceId && activeWorkspace
+      && activeWorkspace.id === data.project.workspaceId
+      ? activeWorkspace.role : null;
+    setCloudRole(role);
     setTime(0);
     setSelectedScene(0);
-    setSyncStatus("Opened from cloud — edits sync automatically.");
+    setSyncStatus(role === "viewer"
+      ? "Opened from the workspace with viewer access — read-only. Edits stay in this browser and do not sync back."
+      : "Opened from cloud — edits sync automatically.");
   };
 
   const removeCloudProject = async (id: string, title: string) => {
     if (!window.confirm(`Delete cloud project "${title}"? Local copies in this browser are not deleted.`)) return;
     await fetch(`/api/projects/${id}`, { method: "DELETE" }).catch(() => null);
-    if (cloudId === id) { setCloudId(null); setSyncStatus("Cloud copy deleted — this project is local-only now."); }
+    if (cloudId === id) { setCloudId(null); setCloudRole(null); setSyncStatus("Cloud copy deleted — this project is local-only now."); }
     refreshCloud();
   };
 
@@ -350,11 +571,13 @@ export function EditorApp() {
       return null;
     }
     const ref: MediaRef = { mediaId, kind, name: file.name, mime: file.type, size: file.size, source: "upload" };
-    if (me?.user && me.storageConfigured) {
+    if (me?.user && me.storageConfigured && activeWorkspace?.role === "viewer") {
+      setNotice("Viewer access — the file is saved in this browser only and is not uploaded to the workspace.");
+    } else if (me?.user && me.storageConfigured) {
       try {
         const presign = await fetch("/api/media/presign", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mime: file.type, sizeBytes: file.size, projectId: cloudIdRef.current ?? undefined }),
+          body: JSON.stringify({ mime: file.type, sizeBytes: file.size, projectId: cloudIdRef.current ?? undefined, workspaceId: activeWorkspace?.id, licence: { name: file.name } }),
         });
         const data = await presign.json().catch(() => ({}));
         if (presign.ok && data.uploadUrl) {
@@ -391,7 +614,61 @@ export function EditorApp() {
 
   const onMusic = async (file: File) => {
     const ref = await storeUpload(file, "audio");
-    if (ref) patch((p) => ({ ...p, music: ref }));
+    if (!ref || !project) return;
+    stopAudition();
+    // First music on the project starts at half the voice level (-6.0 dB);
+    // replacing music keeps the level the user already chose.
+    const firstMusic = !project.music && !project.libraryMusicId;
+    const next: Project = {
+      ...project, music: ref, libraryMusicId: undefined,
+      settings: firstMusic
+        ? { ...project.settings, musicVolume: DEFAULT_MUSIC_VOLUME }
+        : project.settings,
+    };
+    patch(() => next);
+    if (playing) startPreviewSynth(timeRef.current, next);
+  };
+
+  const selectLibraryMusic = (id: MusicTrackId) => {
+    if (!project) return;
+    stopAudition();
+    const firstMusic = !project.music && !project.libraryMusicId;
+    const next: Project = {
+      ...project, music: undefined, libraryMusicId: id,
+      settings: firstMusic
+        ? { ...project.settings, musicVolume: DEFAULT_MUSIC_VOLUME }
+        : project.settings,
+    };
+    patch(() => next);
+    if (playing) startPreviewSynth(timeRef.current, next);
+    setNotice(`"${MUSIC_TRACKS[id].name}" is now the project music${firstMusic ? ", at half the voice level (-6.0 dB) — adjust with the volume slider" : ""}. It is generated in your browser and free to use in your videos.`);
+  };
+
+  const removeMusic = () => {
+    if (!project) return;
+    const next: Project = { ...project, music: undefined, libraryMusicId: undefined };
+    patch(() => next);
+    if (playing) startPreviewSynth(timeRef.current, next);
+  };
+
+  const onWatermark = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      setNotice("Logo/watermark must be an image file (PNG with transparency works best).");
+      return;
+    }
+    const ref = await storeUpload(file, "image");
+    if (!ref) return;
+    mediaCache.current.delete(ref.mediaId);
+    patch((p) => ({ ...p, watermark: ref }));
+    // Honest check: some images (e.g. dimension-less SVG) can't be drawn.
+    const el = await loadMediaElement(ref);
+    mediaCache.current.set(ref.mediaId, el);
+    if (!el) {
+      setNotice("That logo image could not be read for drawing — try a PNG or JPG. It is saved with the project but will not appear in preview or export.");
+    } else if (!me?.user || !me.storageConfigured || ref.cloudAssetId) {
+      // Otherwise storeUpload already reported the cloud result; keep it.
+      setNotice("Logo added — it appears in the preview and the exported MP4.");
+    }
   };
 
   const onSceneMedia = async (index: number, file: File) => {
@@ -447,12 +724,12 @@ export function EditorApp() {
   const runExport = async (includeAudio: boolean) => {
     if (!project) return;
     if (me?.user) {
-      const check = await fetch(`/api/exports/check?resolution=${exportRes === "1080" ? "1080x1920" : "720x1280"}`).catch(() => null);
+      const check = await fetch(`/api/exports/check?resolution=${exportDims.resolution}`).catch(() => null);
       if (check?.ok) {
         const quota = await check.json();
         if (!quota.allowed) {
           setExportError(quota.reason === "1080-requires-paid-plan"
-            ? "1080×1920 export is a Creator/Pro feature for signed-in users. Export at 720×1280, upgrade (see Pricing), or sign out to export in local mode."
+            ? `${exportSize(aspectRatio, "1080").label} (1080-tier) export is a Creator/Pro feature for signed-in users. Export at ${exportSize(aspectRatio, "720").label}, upgrade (see Pricing), or sign out to export in local mode.`
             : `Daily export limit reached (${quota.maxExportsPerDay}/day on your plan). Upgrade (see Pricing), try again tomorrow, or sign out to export in local mode.`);
           return;
         }
@@ -468,18 +745,22 @@ export function EditorApp() {
       const voiceoverBlob = project.voiceover ? await getMedia(project.voiceover.mediaId) : undefined;
       const musicBlob = project.music ? await getMedia(project.music.mediaId) : undefined;
       const blob = await exportMp4(project, {
-        width: exportRes === "1080" ? 1080 : 720,
-        height: exportRes === "1080" ? 1920 : 1280,
+        width: exportDims.width,
+        height: exportDims.height,
         fps: 30,
         includeAudio,
         loadSceneMedia: async (i) => {
           const ref = project.scenes[i].media;
           return ref ? loadMediaElement(ref) : null;
         },
+        loadWatermark: async () =>
+          project.watermark ? loadMediaElement(project.watermark) : null,
         seekVideo,
         voiceoverBlob,
         musicBlob,
+        libraryMusicId: project.music ? undefined : project.libraryMusicId,
         musicVolume: project.settings.musicVolume,
+        sfxVolume: project.settings.sfxVolume,
         onProgress: setExportProgress,
         signal: controller.signal,
       });
@@ -487,7 +768,7 @@ export function EditorApp() {
       if (me?.user) {
         fetch("/api/exports", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ projectId: cloudIdRef.current ?? undefined, resolution: exportRes === "1080" ? "1080x1920" : "720x1280" }),
+          body: JSON.stringify({ projectId: cloudIdRef.current ?? undefined, resolution: exportDims.resolution }),
         }).then(() => refreshCloud()).catch(() => undefined);
       }
       setExported(true);
@@ -512,6 +793,9 @@ export function EditorApp() {
         <Clapperboard className="h-6 w-6" />
         <h1 className="text-xl font-bold">VidBuilder Editor <span className="text-sm font-medium text-muted-foreground">{me?.user ? `signed in as ${me.user.email}` : "local beta — projects save in this browser only"}</span></h1>
         <span className="ml-auto flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOnboardingSignal((n) => n + 1)}>
+            <GraduationCap className="mr-1 h-4 w-4" /> Guide
+          </Button>
           <Button asChild size="sm" variant="outline">
             <Link href="/schedule">Schedule{dueCount ? ` (${dueCount} due)` : ""}</Link>
           </Button>
@@ -526,6 +810,16 @@ export function EditorApp() {
         </div>
       )}
 
+      <OnboardingPanel
+        project={project}
+        exported={exported}
+        hasProjects={projects.length > 0}
+        loading={loading}
+        userId={me?.user?.id ?? null}
+        openSignal={onboardingSignal}
+        onOpenSample={openSampleProject}
+      />
+
       {/* Account / cloud */}
       <div className="mb-4 rounded-lg border border-border p-3 text-sm">
         {!me?.cloudConfigured ? (
@@ -538,8 +832,25 @@ export function EditorApp() {
           </span>
         ) : (
           <div className="space-y-2">
+            <WorkspaceSwitcher
+              workspaces={ws.workspaces}
+              activeId={ws.activeId}
+              onChange={(id) => {
+                ws.select(id);
+                setCloudId(null);
+                setCloudRole(null);
+                setSyncStatus(id
+                  ? "Workspace active — cloud projects below are shared with the team. New projects start from its brand kit."
+                  : "Personal workspace — cloud projects below are private to you.");
+              }}
+            />
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">Cloud projects</span>
+              <span className="font-medium">{activeWorkspace ? `${activeWorkspace.name} projects` : "Cloud projects"}</span>
+              {activeWorkspace && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
+                  {activeWorkspace.role}{activeWorkspace.role === "viewer" ? " (read-only)" : ""}
+                </span>
+              )}
               {usage?.planName && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
                   {usage.planName} plan
@@ -549,25 +860,34 @@ export function EditorApp() {
               {usage?.planName === "Free" && me.billingConfigured && (
                 <Link href="/pricing" className="text-xs underline">Upgrade</Link>
               )}
-              {usage && (
+              {activeWorkspace ? (
+                <span className="text-muted-foreground">
+                  {activeWorkspace.projectCount}{activeWorkspace.maxProjects ? `/${activeWorkspace.maxProjects}` : ""} workspace projects · {activeWorkspace.memberCount}/{activeWorkspace.seatLimit} seats · quotas follow the owner&apos;s{activeWorkspace.ownerPlanName ? ` ${activeWorkspace.ownerPlanName}` : ""} plan
+                </span>
+              ) : usage && (
                 <span className="text-muted-foreground">
                   {usage.projects}/{usage.maxProjects} projects · {usage.exportsToday}/{usage.maxExportsPerDay} exports today · {(usage.storageBytes / 1048576).toFixed(1)}/{(usage.maxStorageBytes / 1048576).toFixed(0)} MB storage
                 </span>
               )}
-              {project && !cloudId && (
+              {project && !cloudId && activeWorkspace?.role !== "viewer" && (
                 <Button size="sm" variant="outline" className="ml-auto" onClick={uploadCurrentToCloud}>
-                  <Upload className="mr-1 h-4 w-4" /> Save current project to cloud
+                  <Upload className="mr-1 h-4 w-4" /> {activeWorkspace ? "Save current project to workspace" : "Save current project to cloud"}
                 </Button>
+              )}
+              {project && !cloudId && activeWorkspace?.role === "viewer" && (
+                <span className="ml-auto text-muted-foreground">Viewer access — you cannot add projects to this workspace.</span>
               )}
               {cloudId && <span className="ml-auto text-muted-foreground">Current project is cloud-synced</span>}
             </div>
             {syncStatus && <p className="text-muted-foreground">{syncStatus}</p>}
             <div className="flex flex-wrap gap-2">
-              {cloudProjects.length === 0 && <span className="text-muted-foreground">No cloud projects yet — save the current one to start syncing. Local projects are never deleted automatically.</span>}
+              {cloudProjects.length === 0 && <span className="text-muted-foreground">{activeWorkspace ? "No shared projects in this workspace yet." : "No cloud projects yet — save the current one to start syncing."} Local projects are never deleted automatically.</span>}
               {cloudProjects.map((p) => (
                 <span key={p.id} className={`flex items-center gap-1 rounded-md border px-2 py-1 ${cloudId === p.id ? "border-primary" : "border-border"}`}>
                   <button className="max-w-40 truncate font-medium" onClick={() => openCloudProject(p.id)}>{p.title}</button>
-                  <button aria-label="Delete cloud project" onClick={() => removeCloudProject(p.id, p.title)}><Trash2 className="h-3.5 w-3.5" /></button>
+                  {activeWorkspace?.role !== "viewer" && (
+                    <button aria-label="Delete cloud project" onClick={() => removeCloudProject(p.id, p.title)}><Trash2 className="h-3.5 w-3.5" /></button>
+                  )}
                 </span>
               ))}
             </div>
@@ -580,10 +900,17 @@ export function EditorApp() {
 
       {/* Project list */}
       <div className="mb-6 flex gap-2 overflow-x-auto pb-1">
-        {projects.length === 0 && <p className="text-sm text-muted-foreground">No projects yet — create your first short.</p>}
+        {projects.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No projects yet — create your first short, or{" "}
+            <button className="underline" onClick={() => setOnboardingSignal((n) => n + 1)}>
+              start with the guided sample
+            </button>.
+          </p>
+        )}
         {projects.map((p) => (
           <div key={p.id} className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 ${project?.id === p.id ? "border-primary" : "border-border"}`}>
-            <button className="max-w-40 truncate text-sm font-medium" onClick={() => { setProject(p); setCloudId(null); setSyncStatus(""); setTime(0); setSelectedScene(0); }}>
+            <button className="max-w-40 truncate text-sm font-medium" onClick={() => { stopAudition(); stopPreviewSynth(); setPlaying(false); setProject(p); setCloudId(null); setCloudRole(null); setSyncStatus(""); setTime(0); setSelectedScene(0); }}>
               {p.title}
             </button>
             <button aria-label="Duplicate" onClick={() => duplicateProject(p)}><Copy className="h-3.5 w-3.5" /></button>
@@ -593,8 +920,15 @@ export function EditorApp() {
       </div>
 
       {!project ? (
-        <div className="rounded-lg border border-dashed border-border p-10 text-center text-muted-foreground">
-          Create a project to start building a short. Everything stays on this device — no account needed.
+        <div className="space-y-3 rounded-lg border border-dashed border-border p-10 text-center text-muted-foreground">
+          <p>Create a project to start building a short. Everything stays on this device — no account needed.</p>
+          <p>
+            New here?{" "}
+            <button className="underline" onClick={() => setOnboardingSignal((n) => n + 1)}>
+              Follow the 3-step guide with a sample project
+            </button>{" "}
+            to your first export.
+          </p>
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -663,17 +997,83 @@ export function EditorApp() {
                   <input type="file" accept="audio/*,.mp3,.wav,.m4a" className="hidden"
                     onChange={(e) => e.target.files?.[0] && onMusic(e.target.files[0])} />
                 </label>
-                {project.music && (
+                {(project.music || project.libraryMusicId) && (
                   <>
-                    <span className="text-muted-foreground">{project.music.name}</span>
-                    <Volume2 className="h-4 w-4" />
-                    <input type="range" min={0} max={1} step={0.05} value={project.settings.musicVolume}
-                      onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, musicVolume: Number(e.target.value) } }))} />
-                    <button className="underline" onClick={() => patch((p) => ({ ...p, music: undefined }))}>remove</button>
+                    <span className="text-muted-foreground">
+                      {project.music ? project.music.name : `${MUSIC_TRACKS[project.libraryMusicId!].name} (built-in)`}
+                    </span>
+                    <button className="underline" onClick={removeMusic}>remove</button>
                   </>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">Music is upload-your-own only — make sure you have the rights to use it on the platform you post to.</p>
+              {(project.music || project.libraryMusicId) && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Volume2 className="h-4 w-4" />
+                  <span className="text-muted-foreground">Music volume</span>
+                  <input type="range" min={0} max={1} step={0.01} value={project.settings.musicVolume}
+                    aria-label="Music volume"
+                    onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, musicVolume: Number(e.target.value) } }))} />
+                  <span className="text-xs text-muted-foreground">{volumeLabel(project.settings.musicVolume)}</span>
+                  {Math.abs(project.settings.musicVolume - DEFAULT_MUSIC_VOLUME) > 0.005 && (
+                    <button className="text-xs underline"
+                      onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, musicVolume: DEFAULT_MUSIC_VOLUME } }))}>
+                      reset to half voice (-6.0 dB)
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Built-in music <span className="font-normal text-muted-foreground">(generated in your browser — free to use in your videos, no credit required)</span></p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {MUSIC_TRACK_IDS.map((id) => {
+                    const selected = !project.music && project.libraryMusicId === id;
+                    const previewing = audition === `music:${id}`;
+                    return (
+                      <div key={id} className={`rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`}>
+                        <p className="text-sm font-medium">{MUSIC_TRACKS[id].name}
+                          <span className="ml-2 text-xs font-normal text-muted-foreground">{MUSIC_TRACKS[id].bpm} BPM loop</span>
+                          {selected && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">Project music</span>}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{MUSIC_TRACKS[id].blurb}</p>
+                        <div className="mt-2 flex gap-2">
+                          <Button size="sm" variant="outline" onClick={() => auditionMusic(id)}>
+                            {previewing ? <Pause className="mr-1 h-3.5 w-3.5" /> : <Play className="mr-1 h-3.5 w-3.5" />}
+                            {previewing ? "Stop" : "Preview"}
+                          </Button>
+                          <Button size="sm" variant={selected ? "outline" : "default"} disabled={selected}
+                            onClick={() => selectLibraryMusic(id)}>
+                            {selected ? "Selected" : "Use this track"}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Preview plays the loop twice at the music volume above. Music defaults to half the
+                  voice level (-6.0 dB) with a fixed gain — no ducking or compression — in preview and export.
+                  Uploaded music replaces a built-in track and vice versa; for uploads, make sure you have
+                  the rights to use the file on the platform you post to.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Volume2 className="h-4 w-4" />
+                <span className="text-muted-foreground">Sound-effect volume</span>
+                <input type="range" min={0} max={1} step={0.01} value={project.settings.sfxVolume}
+                  aria-label="Sound effect volume"
+                  onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, sfxVolume: Number(e.target.value) } }))} />
+                <span className="text-xs text-muted-foreground">{volumeLabel(project.settings.sfxVolume)}</span>
+                {Math.abs(project.settings.sfxVolume - DEFAULT_MUSIC_VOLUME) > 0.005 && (
+                  <button className="text-xs underline"
+                    onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, sfxVolume: DEFAULT_MUSIC_VOLUME } }))}>
+                    reset to half voice (-6.0 dB)
+                  </button>
+                )}
+                <span className="w-full text-xs text-muted-foreground">
+                  Per-scene effects ({SFX_IDS.map((id) => SFX[id].name).join(", ")}) are picked on each scene below
+                  and play at the scene start in preview and export. Same built-in licence as the music.
+                </span>
+              </div>
             </section>
 
             {/* Scenes */}
@@ -682,7 +1082,7 @@ export function EditorApp() {
                 <h2 className="font-semibold">Scenes ({project.scenes.length})</h2>
                 <Button size="sm" variant="outline" onClick={() => patch((p) => ({
                   ...p,
-                  scenes: [...p.scenes, { id: newId(), text: "New scene.", durationSec: 3, kenBurns: true, fit: "fill" as const }],
+                  scenes: [...p.scenes, { id: newId(), text: "New scene.", durationSec: 3, kenBurns: true, fit: "fill" as const, transition: "none" as const }],
                 }))}><Plus className="mr-1 h-4 w-4" /> Add scene</Button>
               </div>
               {project.scenes.length === 0 && <p className="text-sm text-muted-foreground">No scenes yet — write a script and tap “Split into scenes”.</p>}
@@ -693,7 +1093,11 @@ export function EditorApp() {
                   index={i}
                   selected={selectedScene === i}
                   onSelect={() => setSelectedScene(i)}
-                  onChange={(next) => patch((p) => ({ ...p, scenes: p.scenes.map((s, j) => (j === i ? next : s)) }))}
+                  onChange={(next) => {
+                    const nextProject = { ...project, scenes: project.scenes.map((s, j) => (j === i ? next : s)) };
+                    patch(() => nextProject);
+                    if (playing && next.sfx !== scene.sfx) startPreviewSynth(timeRef.current, nextProject);
+                  }}
                   onDelete={() => patch((p) => ({ ...p, scenes: p.scenes.filter((_, j) => j !== i) }))}
                   onMove={(dir) => patch((p) => {
                     const scenes = [...p.scenes];
@@ -703,6 +1107,16 @@ export function EditorApp() {
                     return { ...p, scenes };
                   })}
                   onUpload={(f) => onSceneMedia(i, f)}
+                  onPreviewSfx={auditionSfx}
+                  auditionSfxId={audition?.startsWith("sfx:") ? audition.slice(4) : null}
+                  onPreviewTransition={() => {
+                    // Jump the preview into this scene's transition window
+                    // so the change is visible without scrubbing.
+                    const start = project.scenes
+                      .slice(0, i)
+                      .reduce((sum, s) => sum + Math.max(0, s.durationSec), 0);
+                    setTime(start + Math.min(0.2, scene.durationSec / 2));
+                  }}
                 />
               ))}
 
@@ -729,7 +1143,7 @@ export function EditorApp() {
                       <button key={r.id} className="overflow-hidden rounded-md border border-border" onClick={() => pickStock(r)}
                         title={r.author ? `by ${r.author}` : undefined}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={r.thumb} alt={r.author ? `Stock by ${r.author}` : "Stock result"} className="aspect-[9/16] w-full object-cover" />
+                        <img src={r.thumb} alt={r.author ? `Stock by ${r.author}` : "Stock result"} className="w-full object-cover" style={{ aspectRatio: `${preview.width} / ${preview.height}` }} />
                       </button>
                     ))}
                   </div>
@@ -740,6 +1154,10 @@ export function EditorApp() {
             {/* Packaging */}
             <section className="space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Packaging</h2>
+              <p className="text-xs text-muted-foreground">
+                {aspectRatioPlatformNote(aspectRatio)} The packaging download includes this note;
+                VidBuilder does not post it for you.
+              </p>
               <div><label className={labelCls}>Post title</label>
                 <input className={inputCls} value={project.packaging.title}
                   onChange={(e) => patch((p) => ({ ...p, packaging: { ...p.packaging, title: e.target.value } }))} /></div>
@@ -764,7 +1182,8 @@ export function EditorApp() {
           {/* Preview + settings + export */}
           <div className="space-y-4">
             <div className="overflow-hidden rounded-lg border border-border bg-black">
-              <canvas ref={canvasRef} width={540} height={960} className="aspect-[9/16] w-full" />
+              <canvas ref={canvasRef} width={preview.width} height={preview.height}
+                className="w-full" style={{ aspectRatio: `${preview.width} / ${preview.height}` }} />
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={togglePlay} disabled={duration === 0}>
@@ -777,19 +1196,42 @@ export function EditorApp() {
                   setTime(t);
                   if (voiceRef.current?.src) voiceRef.current.currentTime = t;
                   if (musicRef.current?.src) musicRef.current.currentTime = t;
-                }} />
+                }}
+                onPointerUp={() => { if (playing) startPreviewSynth(timeRef.current); }}
+                onKeyUp={() => { if (playing) startPreviewSynth(timeRef.current); }} />
               <span className="text-xs text-muted-foreground">{formatTime(time)} / {formatTime(duration)}</span>
             </div>
 
             <section className="space-y-3 rounded-lg border border-border p-4">
+              <h2 className="font-semibold">Aspect ratio</h2>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {ASPECT_RATIOS.map((id) => (
+                  <button key={id}
+                    className={`rounded-md border p-3 text-left ${aspectRatio === id ? "border-primary" : "border-border"}`}
+                    onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, aspectRatio: id as AspectRatio } }))}>
+                    <span className="font-medium">{ASPECT_RATIO_INFO[id].name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {exportSize(id, "720").label} / {exportSize(id, "1080").label}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">{ASPECT_RATIO_INFO[id].blurb}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {aspectRatioPlatformNote(aspectRatio)} Preview, captions, templates, overlays and
+                watermark reflow to the frame; scene media fills or fits as set per scene.
+              </p>
+            </section>
+
+            <section className="space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Template & captions</h2>
-              <div className="grid gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
                   const locked = Boolean(me?.user && usage?.templates && !usage.templates.includes(id));
                   return (
                   <button key={id} disabled={locked}
                     className={`rounded-md border p-3 text-left ${project.settings.template === id ? "border-primary" : "border-border"} ${locked ? "opacity-60" : ""}`}
-                    onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, template: id, captionPosition: TEMPLATES[id].captionPosition } }))}>
+                    onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, template: id, captionPosition: TEMPLATES[id].captionPosition, captionStyle: TEMPLATES[id].captionStyle } }))}>
                     <span className="font-medium" style={{ color: TEMPLATES[id].accent }}>{TEMPLATES[id].name}</span>
                     {locked && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">Creator/Pro</span>}
                     <span className="block text-xs text-muted-foreground">{TEMPLATES[id].blurb}</span>
@@ -812,6 +1254,42 @@ export function EditorApp() {
                 </select>
               </div>
               <div>
+                <label className={labelCls}>Caption style</label>
+                <select className={inputCls} value={project.settings.captionStyle}
+                  onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, captionStyle: e.target.value as CaptionStyleId } }))}>
+                  {CAPTION_STYLE_IDS.map((id) => (
+                    <option key={id} value={id}>{CAPTION_STYLES[id].name}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {CAPTION_STYLES[project.settings.captionStyle].blurb}
+                  {project.settings.captionStyle === "minimal" && " Word highlight does not apply to Minimal."}
+                </p>
+              </div>
+              <div>
+                <label className={labelCls}>Accent colour</label>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <input type="color" aria-label="Accent colour"
+                    value={project.settings.accentColor ?? TEMPLATES[project.settings.template].accent}
+                    onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, accentColor: e.target.value } }))} />
+                  <span className="text-muted-foreground">
+                    {project.settings.accentColor
+                      ? `${project.settings.accentColor} (brand/custom override)`
+                      : "Template accent"}
+                  </span>
+                  {project.settings.accentColor && (
+                    <button className="underline"
+                      onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, accentColor: undefined } }))}>
+                      use template accent
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Drives template chrome, caption highlight and overlays in preview and export.
+                  Workspace brand kits set this on new projects.
+                </p>
+              </div>
+              <div>
                 <label className={labelCls}>Caption size</label>
                 <input type="range" min={0.7} max={1.6} step={0.05} className="w-full" value={project.settings.captionSize}
                   onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, captionSize: Number(e.target.value) } }))} />
@@ -829,20 +1307,58 @@ export function EditorApp() {
             </section>
 
             <section className="space-y-3 rounded-lg border border-border p-4">
+              <h2 className="font-semibold">Logo / watermark</h2>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-3 py-2">
+                  <ImagePlus className="h-4 w-4" /> {project.watermark ? "Replace logo" : "Upload logo"}
+                  <input type="file" accept="image/*" className="hidden"
+                    onChange={(e) => e.target.files?.[0] && onWatermark(e.target.files[0])} />
+                </label>
+                {project.watermark && (
+                  <>
+                    <span className="max-w-40 truncate text-muted-foreground">{project.watermark.name}</span>
+                    <button className="underline" onClick={() => patch((p) => ({ ...p, watermark: undefined }))}>remove</button>
+                  </>
+                )}
+              </div>
+              {project.watermark ? (
+                <>
+                  <div>
+                    <label className={labelCls}>Corner</label>
+                    <select className={inputCls} value={project.settings.watermarkCorner}
+                      onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, watermarkCorner: e.target.value as WatermarkCorner } }))}>
+                      <option value="top-left">Top left</option>
+                      <option value="top-right">Top right</option>
+                      <option value="bottom-left">Bottom left</option>
+                      <option value="bottom-right">Bottom right</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>Opacity ({Math.round(project.settings.watermarkOpacity * 100)}%)</label>
+                    <input type="range" min={0} max={1} step={0.05} className="w-full" value={project.settings.watermarkOpacity}
+                      onChange={(e) => patch((p) => ({ ...p, settings: { ...p.settings, watermarkOpacity: Number(e.target.value) } }))} />
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">Optional. A PNG with transparency works best. Stored like other project media and drawn into the exported MP4.</p>
+              )}
+            </section>
+
+            <section className="space-y-3 rounded-lg border border-border p-4">
               <h2 className="flex items-center gap-2 font-semibold"><Film className="h-4 w-4" /> Export MP4</h2>
               {!support.video && <p className="text-sm text-muted-foreground">{support.reason}</p>}
               <div>
                 <label className={labelCls}>Resolution</label>
-                <select className={inputCls} value={exportRes} onChange={(e) => setExportRes(e.target.value as "1080" | "720")}>
-                  <option value="720">720×1280 (faster)</option>
+                <select className={inputCls} value={exportRes} onChange={(e) => setExportRes(e.target.value as ExportTier)}>
+                  <option value="720">{exportSize(aspectRatio, "720").label} (720 tier, faster)</option>
                   <option value="1080" disabled={Boolean(me?.user && usage && usage.export1080 === false)}>
-                    1080×1920 (full quality{me?.user && usage?.export1080 === false ? " — Creator/Pro" : ""})
+                    {exportSize(aspectRatio, "1080").label} (1080 tier, full quality{me?.user && usage?.export1080 === false ? " — Creator/Pro" : ""})
                   </option>
                 </select>
               </div>
               {me?.user && usage?.export1080 === false && (
                 <p className="text-xs text-muted-foreground">
-                  1080×1920 is a Creator/Pro feature signed in —{" "}
+                  The 1080 tier ({exportSize(aspectRatio, "1080").label}) is a Creator/Pro feature signed in —{" "}
                   <Link href="/pricing" className="underline">see Pricing</Link>.
                   Local mode (signed out) is unaffected.
                 </p>
@@ -859,7 +1375,7 @@ export function EditorApp() {
               ) : (
                 <Button className="w-full" disabled={!support.video || project.scenes.length === 0 || duration > 90}
                   onClick={() => runExport(true)}>
-                  <Download className="mr-1 h-4 w-4" /> Export MP4{project.voiceover || project.music ? " with audio" : ""}
+                  <Download className="mr-1 h-4 w-4" /> Export MP4{project.voiceover || project.music || project.libraryMusicId || project.scenes.some((sc) => sc.sfx) ? " with audio" : ""}
                 </Button>
               )}
               {exportError && (
@@ -893,7 +1409,7 @@ export function EditorApp() {
   );
 }
 
-function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove, onUpload }: {
+function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove, onUpload, onPreviewTransition, onPreviewSfx, auditionSfxId }: {
   scene: Scene;
   index: number;
   selected: boolean;
@@ -902,7 +1418,13 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
   onDelete: () => void;
   onMove: (dir: -1 | 1) => void;
   onUpload: (f: File) => void;
+  onPreviewTransition: () => void;
+  onPreviewSfx: (id: SfxId) => void;
+  auditionSfxId: string | null;
 }) {
+  const overlay = scene.overlay ?? defaultOverlay();
+  const patchOverlay = (next: Partial<typeof overlay>) =>
+    onChange({ ...scene, overlay: { ...overlay, ...next } });
   return (
     <div className={`space-y-2 rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`} onClick={onSelect}>
       <div className="flex items-center gap-2 text-sm">
@@ -940,6 +1462,64 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
           <option value="fill">Fill frame</option>
           <option value="fit">Fit whole image</option>
         </select>
+        <label className="flex items-center gap-1">
+          Sound effect
+          <select className="rounded-md border border-border bg-background px-2 py-1" value={scene.sfx ?? ""}
+            aria-label="Scene sound effect"
+            onChange={(e) => {
+              const id = e.target.value as SfxId | "";
+              onChange({ ...scene, sfx: id || undefined });
+              if (id) onPreviewSfx(id);
+            }}>
+            <option value="">None</option>
+            {SFX_IDS.map((id) => (
+              <option key={id} value={id}>{SFX[id].name}</option>
+            ))}
+          </select>
+          {scene.sfx && (
+            <button type="button" className="underline" onClick={() => onPreviewSfx(scene.sfx!)}>
+              {auditionSfxId === scene.sfx ? "stop" : "preview"}
+            </button>
+          )}
+        </label>
+        <label className="flex items-center gap-1">
+          Transition in
+          <select className="rounded-md border border-border bg-background px-2 py-1" value={scene.transition ?? "none"}
+            onChange={(e) => {
+              onChange({ ...scene, transition: e.target.value as TransitionId });
+              onPreviewTransition();
+            }}>
+            {(Object.keys(TRANSITIONS) as TransitionId[]).map((id) => (
+              <option key={id} value={id}>{TRANSITIONS[id].name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <input
+          className="min-w-48 flex-1 rounded-md border border-border bg-background px-2 py-1"
+          placeholder="Title / lower-third text (optional)"
+          maxLength={120}
+          value={overlay.text}
+          onChange={(e) => patchOverlay({ text: e.target.value })}
+        />
+        <select aria-label="Overlay position" className="rounded-md border border-border bg-background px-2 py-1"
+          value={overlay.position}
+          onChange={(e) => patchOverlay({ position: e.target.value as OverlayPosition })}>
+          <option value="lower-third">Lower third</option>
+          <option value="top">Top</option>
+          <option value="center">Center</option>
+        </select>
+        <select aria-label="Overlay style" className="rounded-md border border-border bg-background px-2 py-1"
+          value={overlay.style}
+          onChange={(e) => patchOverlay({ style: e.target.value as OverlayStyle })}>
+          <option value="banner">Banner</option>
+          <option value="accent">Accent</option>
+          <option value="minimal">Minimal</option>
+        </select>
+        {scene.overlay?.text && (
+          <button className="underline" onClick={() => onChange({ ...scene, overlay: undefined })}>clear overlay</button>
+        )}
       </div>
     </div>
   );

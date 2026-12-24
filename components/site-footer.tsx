@@ -21,6 +21,7 @@ export function SiteFooter() {
                     </p>
                 </div>
                 <div className="flex gap-4">
+                    <Link href="/editor?onboarding=1" className="text-sm font-medium hover:underline underline-offset-4">Guide</Link>
                     <Link href="/pricing" className="text-sm font-medium hover:underline underline-offset-4">Pricing</Link>
                     <Link href="/billing" className="text-sm font-medium hover:underline underline-offset-4">Billing</Link>
                     <Link href="/terms" className="text-sm font-medium hover:underline underline-offset-4">Terms</Link>

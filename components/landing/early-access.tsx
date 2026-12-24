@@ -10,20 +10,23 @@ export function EarlyAccess() {
                 </h2>
                 <p className="mx-auto mt-4 max-w-[42rem] leading-normal text-muted-foreground sm:text-lg sm:leading-7">
                     The first piece of VidBuilder is live: a browser editor that turns a
-                    script, your voiceover, and visuals into a captioned vertical MP4.
-                    No account needed — projects save in your browser, on your device.
+                    script, your voiceover, and visuals into a captioned MP4 — 9:16, 1:1 or 16:9.
+                    No account needed — projects save in your browser, on your device,
+                    and a dismissible 3-step guide with an editable sample project
+                    takes first-time users to a first export.
                     Optional beta accounts sync projects to the cloud, and AI assist
                     (script, voice, caption timing) works with your own OpenAI, Gemini,
                     or ElevenLabs key — usage billed to your provider account.
                     A posting schedule planner (calendar, bulk queue, packs,
                     WoopSocial handoff) helps you plan uploads — VidBuilder
                     does not auto-post to TikTok or Instagram. Creator/Pro
-                    paid plans (higher cloud limits) are priced on the
-                    Pricing page; payments open soon.
+                    paid plans (higher cloud limits, monthly or annual
+                    with two months free) are priced on the Pricing page;
+                    payments open soon.
                 </p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     <Button asChild size="lg" className="h-11 px-8">
-                        <a href="/editor">Open the editor</a>
+                        <a href="/editor?onboarding=1">Start with the guided sample</a>
                     </Button>
                     <Button asChild size="lg" variant="outline" className="h-11 px-8">
                         <a

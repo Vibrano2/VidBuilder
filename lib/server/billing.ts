@@ -6,11 +6,14 @@
  * and plan codes are always set server-side from config.
  */
 import {
-  hasLivePaidSubscription, isPaidPlanId, resolveEntitlement,
-  type Entitlement, type PlanId,
+  hasLivePaidSubscription, isPaidPlanId, parseBillingInterval,
+  periodEndFallback, planPriceMinor, resolveEntitlement,
+  type BillingInterval, type Entitlement, type PlanId,
 } from "@/lib/billing/plans";
 import {
-  billingConfigured, paystackConfigured, stripeConfigured, type ServerConfig,
+  billingConfigured, paystackAnnualConfigured, paystackConfigured,
+  providerIntervalConfigured, stripeAnnualConfigured, stripeConfigured,
+  type ServerConfig,
 } from "./config";
 import { isError, type ServiceError } from "./services";
 import type { Store, SubscriptionRow, User } from "./store";
@@ -25,6 +28,25 @@ export const STRIPE_BASE = "https://api.stripe.com";
 
 export const BILLING_UNCONFIGURED =
   "Paid plans are not configured on this deployment yet. The free plan and local editor keep working.";
+export const ANNUAL_UNCONFIGURED =
+  "Annual billing is not configured on this deployment yet. Monthly plans (where open) and the free plan keep working — nothing was charged.";
+
+/** Server-side provider plan code / price ID for a plan + interval.
+ * Undefined when that interval is not configured for the provider. */
+export function paystackPlanCode(
+  config: ServerConfig, plan: "creator" | "pro", interval: BillingInterval,
+): string | undefined {
+  const p = config.billing.paystack;
+  if (interval === "annual") return plan === "creator" ? p.planCreatorAnnual : p.planProAnnual;
+  return plan === "creator" ? p.planCreator : p.planPro;
+}
+export function stripePriceId(
+  config: ServerConfig, plan: "creator" | "pro", interval: BillingInterval,
+): string | undefined {
+  const s = config.billing.stripe;
+  if (interval === "annual") return plan === "creator" ? s.priceCreatorAnnual : s.priceProAnnual;
+  return plan === "creator" ? s.priceCreator : s.pricePro;
+}
 
 export async function entitlementFor(
   store: Store, config: ServerConfig, user: User, now = new Date(),
@@ -32,13 +54,22 @@ export async function entitlementFor(
   const subs = await store.listSubscriptions(user.id);
   const ent = resolveEntitlement(config.plans, subs, now, config.billing.graceDays);
   // Beta policy: while no payment provider is configured there is no way
-  // to upgrade, so paid *feature* gates (bulk queue, 1080p, templates)
-  // stay open for signed-in users. Numeric cloud quotas still apply.
-  // The moment a provider is configured, plan gates apply as configured.
+  // to upgrade, so paid *feature* gates (bulk queue, 1080p, templates,
+  // team-workspace seats) stay open for signed-in users at the Creator
+  // level. Numeric cloud quotas (projects/storage/exports/schedule)
+  // still apply. The moment a provider is configured, plan gates apply
+  // as configured — existing workspace members are never removed by a
+  // downgrade, only new invites stop (see workspaces.ts).
   if (ent.planId === "free" && !billingConfigured(config)) {
     return {
       ...ent,
-      quotas: { ...ent.quotas, bulkQueue: true, export1080: true, templates: config.plans.creator.quotas.templates },
+      quotas: {
+        ...ent.quotas, bulkQueue: true, export1080: true,
+        templates: config.plans.creator.quotas.templates,
+        maxWorkspaceSeats: Math.max(
+          ent.quotas.maxWorkspaceSeats,
+          config.plans.creator.quotas.maxWorkspaceSeats),
+      },
     };
   }
   return ent;
@@ -47,6 +78,7 @@ export async function entitlementFor(
 export function serializeSubscription(s: SubscriptionRow) {
   return {
     id: s.id, provider: s.provider, plan: s.plan, status: s.status,
+    interval: s.interval,
     currentPeriodEnd: s.currentPeriodEnd?.toISOString() ?? null,
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
     createdAt: s.createdAt.toISOString(), updatedAt: s.updatedAt.toISOString(),
@@ -56,7 +88,7 @@ export function serializeSubscription(s: SubscriptionRow) {
 export function serializeEntitlement(ent: Entitlement) {
   return {
     planId: ent.planId, source: ent.source, state: ent.state,
-    provider: ent.provider,
+    provider: ent.provider, interval: ent.interval,
     currentPeriodEnd: ent.currentPeriodEnd?.toISOString() ?? null,
     cancelAtPeriodEnd: ent.cancelAtPeriodEnd,
     graceEndsAt: ent.graceEndsAt?.toISOString() ?? null,
@@ -68,6 +100,7 @@ export function serializeEntitlement(ent: Entitlement) {
       bulkQueue: ent.quotas.bulkQueue,
       export1080: ent.quotas.export1080,
       templates: ent.quotas.templates,
+      maxWorkspaceSeats: ent.quotas.maxWorkspaceSeats,
     },
   };
 }
@@ -100,13 +133,28 @@ async function providerJson(
   return { ok: res.ok, status: res.status, body };
 }
 
-export interface CheckoutInput { provider?: unknown; plan?: unknown }
+export interface CheckoutInput { provider?: unknown; plan?: unknown; interval?: unknown }
+
+/**
+ * The user's live provider-paid entitlement, ignoring any admin grant on
+ * top. Double-subscribe prevention must look through an admin grant:
+ * a paid subscription underneath one is still billing the user.
+ */
+export async function livePaidEntitlement(
+  store: Store, config: ServerConfig, user: User, now = new Date(),
+): Promise<Entitlement> {
+  const subs = await store.listSubscriptions(user.id);
+  return resolveEntitlement(
+    config.plans, subs.filter((s) => s.provider !== "admin"),
+    now, config.billing.graceDays);
+}
 
 /**
  * Start hosted checkout for a paid plan. Server sets plan code/price and
- * amount from config — client input is only provider + plan id.
- * One live paid subscription per user across providers: a second checkout
- * is refused (change or cancel the existing one instead).
+ * amount from config — client input is only provider + plan id + interval
+ * (monthly default; any client-sent amount is ignored). One live paid
+ * subscription per user across providers AND intervals: a second
+ * checkout is refused (change plan/interval or cancel instead).
  */
 export async function startCheckout(
   store: Store, config: ServerConfig, user: User, input: CheckoutInput,
@@ -118,30 +166,38 @@ export async function startCheckout(
   if (provider !== "paystack" && provider !== "stripe") {
     return err(400, "Choose a payment provider (paystack or stripe).");
   }
-  if (provider === "paystack" && !paystackConfigured(config)) return err(503, BILLING_UNCONFIGURED);
-  if (provider === "stripe" && !stripeConfigured(config)) return err(503, BILLING_UNCONFIGURED);
+  const parsedInterval = parseBillingInterval(input.interval);
+  if (parsedInterval === null) {
+    return err(400, "Choose monthly or annual billing.");
+  }
+  const interval: BillingInterval = parsedInterval ?? "monthly";
+  if (!providerIntervalConfigured(config, provider, interval)) {
+    return err(503, interval === "annual"
+      && providerIntervalConfigured(config, provider, "monthly")
+      ? ANNUAL_UNCONFIGURED : BILLING_UNCONFIGURED);
+  }
   if (user.suspended) return err(403, "This account has been suspended.");
   if (checkoutRateLimited(user.id, now)) {
     return err(429, "Too many checkout attempts. Try again in an hour.");
   }
-  const ent = await entitlementFor(store, config, user, now);
+  const ent = await livePaidEntitlement(store, config, user, now);
   if (hasLivePaidSubscription(ent)) {
     return err(409,
-      `You already have an active ${config.plans[ent.planId].name} subscription via ${ent.provider}. ` +
-      "Change or cancel it from Billing instead of subscribing again.");
+      `You already have an active ${config.plans[ent.planId].name} ` +
+      `(${ent.interval ?? "monthly"}) subscription via ${ent.provider}. ` +
+      "Change plan/interval or cancel it from Billing instead of subscribing again.");
   }
   return provider === "paystack"
-    ? paystackCheckout(store, config, user, plan, fetchFn, now, reqOrigin)
-    : stripeCheckout(store, config, user, plan, fetchFn, now, reqOrigin);
+    ? paystackCheckout(store, config, user, plan, interval, fetchFn, now, reqOrigin)
+    : stripeCheckout(store, config, user, plan, interval, fetchFn, now, reqOrigin);
 }
 
 async function paystackCheckout(
   store: Store, config: ServerConfig, user: User, plan: "creator" | "pro",
-  fetchFn: FetchFn, now: Date, reqOrigin?: string,
+  interval: BillingInterval, fetchFn: FetchFn, now: Date, reqOrigin?: string,
 ) {
-  const planCode = plan === "creator"
-    ? config.billing.paystack.planCreator! : config.billing.paystack.planPro!;
-  const amountKobo = config.plans[plan].priceNgnKobo;
+  const planCode = paystackPlanCode(config, plan, interval)!;
+  const amountKobo = planPriceMinor(config.plans[plan], interval, "NGN");
   const { ok, body } = await providerJson(fetchFn, `${PAYSTACK_BASE}/transaction/initialize`, {
     method: "POST",
     headers: {
@@ -153,7 +209,7 @@ async function paystackCheckout(
       amount: amountKobo,
       plan: planCode,
       callback_url: `${appUrl(config, reqOrigin)}/billing?provider=paystack`,
-      metadata: { user_id: user.id, plan },
+      metadata: { user_id: user.id, plan, interval },
     }),
   }).catch(() => ({ ok: false, status: 0, body: {} as Record<string, unknown> }));
   const data = (body.data ?? {}) as Record<string, unknown>;
@@ -165,18 +221,17 @@ async function paystackCheckout(
     userId: user.id, provider: "paystack",
     eventId: `checkout:${reference || `${user.id}:${now.getTime()}`}`,
     type: "checkout.initiated", payloadHash: "",
-    metadata: { plan, amountKobo, reference },
+    metadata: { plan, interval, amountKobo, reference },
     processedAt: now,
   }, now);
-  return { url: data.authorization_url, provider: "paystack" as const, reference };
+  return { url: data.authorization_url, provider: "paystack" as const, plan, interval, reference };
 }
 
 async function stripeCheckout(
   store: Store, config: ServerConfig, user: User, plan: "creator" | "pro",
-  fetchFn: FetchFn, now: Date, reqOrigin?: string,
+  interval: BillingInterval, fetchFn: FetchFn, now: Date, reqOrigin?: string,
 ) {
-  const priceId = plan === "creator"
-    ? config.billing.stripe.priceCreator! : config.billing.stripe.pricePro!;
+  const priceId = stripePriceId(config, plan, interval)!;
   const base = appUrl(config, reqOrigin);
   const existing = await store.getBillingCustomer(user.id, "stripe");
   const form = new URLSearchParams({
@@ -188,8 +243,10 @@ async function stripeCheckout(
     client_reference_id: user.id,
     "metadata[user_id]": user.id,
     "metadata[plan]": plan,
+    "metadata[interval]": interval,
     "subscription_data[metadata][user_id]": user.id,
     "subscription_data[metadata][plan]": plan,
+    "subscription_data[metadata][interval]": interval,
   });
   if (existing) form.set("customer", existing.providerCustomerId);
   else form.set("customer_email", user.email);
@@ -208,10 +265,13 @@ async function stripeCheckout(
     userId: user.id, provider: "stripe",
     eventId: `checkout:${typeof body.id === "string" ? body.id : `${user.id}:${now.getTime()}`}`,
     type: "checkout.initiated", payloadHash: "",
-    metadata: { plan, amountCents: config.plans[plan].priceUsdCents },
+    metadata: { plan, interval, amountCents: planPriceMinor(config.plans[plan], interval, "USD") },
     processedAt: now,
   }, now);
-  return { url: body.url, provider: "stripe" as const, reference: typeof body.id === "string" ? body.id : "" };
+  return {
+    url: body.url, provider: "stripe" as const, plan, interval,
+    reference: typeof body.id === "string" ? body.id : "",
+  };
 }
 
 /**
@@ -243,7 +303,16 @@ export async function verifyPaystackTransaction(
   if (!isPaidPlanId(plan) || metadata.user_id !== user.id) {
     return err(400, "That transaction does not belong to this account.");
   }
-  const expectedKobo = config.plans[plan].priceNgnKobo;
+  // Interval comes from our own checkout metadata (legacy transactions
+  // without it are monthly); the amount must match that interval's
+  // server-configured price exactly, so a monthly payment can never
+  // activate an annual period or vice versa.
+  const parsedInterval = parseBillingInterval(metadata.interval);
+  if (parsedInterval === null) {
+    return err(400, "That transaction has an unknown billing interval, so nothing was activated. Contact support with your reference.");
+  }
+  const interval: BillingInterval = parsedInterval ?? "monthly";
+  const expectedKobo = planPriceMinor(config.plans[plan], interval, "NGN");
   if (Number(data.amount) !== expectedKobo || data.currency !== "NGN") {
     return err(400, "Payment amount does not match the plan price, so nothing was activated. Contact support with your reference.");
   }
@@ -261,30 +330,33 @@ export async function verifyPaystackTransaction(
   // until then key the row by reference so verify+webhook converge.
   const periodEnd = typeof subscription.next_payment_date === "string"
     ? new Date(subscription.next_payment_date)
-    : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    : periodEndFallback(interval, now);
   const saved = await store.upsertSubscription({
     userId: user.id, provider: "paystack", providerCustomerId: customerId,
     providerSubscriptionId: subCode ?? `ref:${reference}`,
-    plan, status: "active", currentPeriodEnd: periodEnd,
+    plan, status: "active", interval, currentPeriodEnd: periodEnd,
     cancelAtPeriodEnd: false,
-    metadata: { reference, verifiedVia: "callback" },
+    metadata: { reference, interval, verifiedVia: "callback" },
   }, now);
   await store.recordPaymentEvent({
     userId: user.id, provider: "paystack",
     eventId: `verify:${reference}`, type: "charge.verified", payloadHash: "",
-    metadata: { plan, amountKobo: expectedKobo, reference }, processedAt: now,
+    metadata: { plan, interval, amountKobo: expectedKobo, reference }, processedAt: now,
   }, now);
-  return { ok: true as const, plan, subscription: serializeSubscription(saved) };
+  return { ok: true as const, plan, interval, subscription: serializeSubscription(saved) };
 }
 
-/** The user's live paid subscription row (provider-managed), if any. */
+/** The user's live paid subscription row (provider-managed), if any.
+ * Looks through an admin grant: the paid subscription underneath is
+ * still the one to cancel/change. */
 export async function liveSubscription(
   store: Store, config: ServerConfig, user: User, now = new Date(),
 ): Promise<{ ent: Entitlement; row: SubscriptionRow | null }> {
-  const ent = await entitlementFor(store, config, user, now);
+  const ent = await livePaidEntitlement(store, config, user, now);
   if (!hasLivePaidSubscription(ent)) return { ent, row: null };
   const rows = await store.listSubscriptions(user.id);
   const row = rows.find((r) => r.provider === ent.provider && r.plan === ent.planId
+    && (r.interval ?? "monthly") === (ent.interval ?? "monthly")
     && ["active", "trialing", "past_due", "cancelled"].includes(r.status)) ?? null;
   return { ent, row };
 }
@@ -347,7 +419,7 @@ export async function cancelSubscription(
     userId: user.id, provider: row.provider,
     eventId: `cancel:${row.providerSubscriptionId}:${now.getTime()}`,
     type: "subscription.cancel_requested", payloadHash: "",
-    metadata: { plan: ent.planId }, processedAt: now,
+    metadata: { plan: ent.planId, interval: row.interval ?? "monthly" }, processedAt: now,
   }, now);
   return {
     ok: true as const, alreadyCancelling: false,
@@ -356,37 +428,55 @@ export async function cancelSubscription(
 }
 
 /**
- * Change plan. Stripe: swap the subscription item price (proration handled
- * by Stripe). Paystack has no in-place plan change in this integration:
- * honest guidance to cancel and re-subscribe after the period ends, so the
- * user is never double-charged by us.
+ * Change plan and/or billing interval. Input is a plan id string (legacy:
+ * interval is kept) or { plan, interval } — an omitted interval keeps the
+ * current one, so switching Creator→Pro never silently drops annual.
+ * Stripe: swap the subscription item price (proration handled by Stripe;
+ * an interval change may reset the billing period — the provider's
+ * returned period end is what we store). Paystack has no in-place plan
+ * change in this integration: honest 409 guidance to cancel and
+ * re-subscribe after the period ends, so the user is never
+ * double-charged by us. Annual target without annual prices configured
+ * fails closed 503.
  */
 export async function changePlan(
-  store: Store, config: ServerConfig, user: User, planRaw: unknown,
+  store: Store, config: ServerConfig, user: User, input: unknown,
   fetchFn: FetchFn = fetch, now = new Date(),
 ) {
+  const obj = (typeof input === "object" && input !== null)
+    ? input as { plan?: unknown; interval?: unknown } : { plan: input };
+  const planRaw = obj.plan;
   if (!isPaidPlanId(planRaw)) return err(400, "Choose the Creator or Pro plan.");
+  const parsedInterval = parseBillingInterval(obj.interval);
+  if (parsedInterval === null) return err(400, "Choose monthly or annual billing.");
   const { ent, row } = await liveSubscription(store, config, user, now);
   if (!row) return err(400, "No active paid subscription — subscribe first from Pricing.");
-  if (ent.planId === planRaw) return err(400, `You are already on ${config.plans[planRaw].name}.`);
+  const currentInterval: BillingInterval = row.interval ?? "monthly";
+  const interval: BillingInterval = parsedInterval ?? currentInterval;
+  if (ent.planId === planRaw && interval === currentInterval) {
+    return err(400, `You are already on ${config.plans[planRaw].name} (${interval}).`);
+  }
   if (row.provider === "paystack") {
     return err(409,
-      "Paystack plan changes aren't automatic here: cancel the current plan (paid time is kept), " +
-      "then subscribe to the new plan after it ends so you are never double-charged.");
+      "Paystack plan/interval changes aren't automatic here: cancel the current plan (paid time is kept), " +
+      "then subscribe to the new plan/interval after it ends so you are never double-charged.");
   }
   if (row.provider !== "stripe") return err(400, "This plan was granted by an admin — ask an admin to change it.");
-  if (!stripeConfigured(config)) return err(503, BILLING_UNCONFIGURED);
+  if (!providerIntervalConfigured(config, "stripe", interval)) {
+    return err(503, interval === "annual" && stripeConfigured(config)
+      ? ANNUAL_UNCONFIGURED : BILLING_UNCONFIGURED);
+  }
   const itemId = row.metadata.stripeItemId;
   if (typeof itemId !== "string" || !itemId) {
     return err(409, "We don't have the Stripe subscription item yet (it arrives by webhook). Try again in a minute or use the customer portal.");
   }
-  const priceId = planRaw === "creator"
-    ? config.billing.stripe.priceCreator! : config.billing.stripe.pricePro!;
+  const priceId = stripePriceId(config, planRaw, interval)!;
   const form = new URLSearchParams({
     "items[0][id]": itemId,
     "items[0][price]": priceId,
     proration_behavior: "create_prorations",
     "metadata[plan]": planRaw,
+    "metadata[interval]": interval,
   });
   const { ok, body } = await providerJson(
     fetchFn, `${STRIPE_BASE}/v1/subscriptions/${encodeURIComponent(row.providerSubscriptionId)}`,
@@ -400,11 +490,22 @@ export async function changePlan(
     },
   ).catch(() => ({ ok: false, status: 0, body: {} as Record<string, unknown> }));
   if (!ok) return err(502, "Stripe could not change the plan. Nothing changed — try again or use the customer portal.");
+  // Stripe may also report the period end on the subscription item.
+  const items = (body.items ?? {}) as Record<string, unknown>;
+  const firstItem = (Array.isArray(items.data) ? items.data[0] : null) as
+    Record<string, unknown> | null;
   const periodEnd = typeof body.current_period_end === "number"
-    ? new Date(body.current_period_end * 1000) : row.currentPeriodEnd;
+    ? new Date(body.current_period_end * 1000)
+    : typeof firstItem?.current_period_end === "number"
+      ? new Date(firstItem.current_period_end * 1000)
+      : row.currentPeriodEnd;
   const saved = await store.upsertSubscription(
-    { ...row, plan: planRaw, currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false }, now);
-  return { ok: true as const, plan: planRaw, subscription: serializeSubscription(saved) };
+    {
+      ...row, plan: planRaw, interval, currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: false,
+      metadata: { ...row.metadata, stripePriceId: priceId },
+    }, now);
+  return { ok: true as const, plan: planRaw, interval, subscription: serializeSubscription(saved) };
 }
 
 /** Stripe customer portal (manage payment method / invoices / cancel). */
@@ -464,7 +565,7 @@ export async function adminGrantPlan(
   const saved = await store.upsertSubscription({
     userId: targetUserId, provider: "admin", providerCustomerId: null,
     providerSubscriptionId, plan: input.plan, status: "active",
-    currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false,
+    interval: null, currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false,
     metadata: { grantedBy: admin.email, reason },
   }, now);
   await store.recordAdminAction({
@@ -490,16 +591,30 @@ export async function adminBillingSummary(store: Store, config: ServerConfig, no
     byUser.set(s.userId, list);
   }
   for (const list of byUser.values()) {
-    const ent = resolveEntitlement(config.plans, list, now, config.billing.graceDays);
+    // Paid subscriptions only (an admin grant on top doesn't stop the
+    // provider billing underneath). Annual counts as annual ÷ 12.
+    const ent = resolveEntitlement(
+      config.plans, list.filter((s) => s.provider !== "admin"),
+      now, config.billing.graceDays);
     if (!isPaidPlanId(ent.planId) || ent.source !== "subscription") continue;
-    if (ent.provider === "paystack") mrrNgnKobo += config.plans[ent.planId].priceNgnKobo;
-    if (ent.provider === "stripe") mrrUsdCents += config.plans[ent.planId].priceUsdCents;
+    const interval = ent.interval ?? "monthly";
+    const monthlyEquivalent = (minor: number) =>
+      interval === "annual" ? Math.round(minor / 12) : minor;
+    if (ent.provider === "paystack") {
+      mrrNgnKobo += monthlyEquivalent(planPriceMinor(config.plans[ent.planId], interval, "NGN"));
+    }
+    if (ent.provider === "stripe") {
+      mrrUsdCents += monthlyEquivalent(planPriceMinor(config.plans[ent.planId], interval, "USD"));
+    }
   }
   return {
     subscribers: subs.map((s) => ({
       ...serializeSubscription(s), userId: s.userId, userEmail: s.userEmail,
     })),
-    mrrEstimate: { ngnKobo: mrrNgnKobo, usdCents: mrrUsdCents, note: "Estimate from configured plan prices." },
+    mrrEstimate: {
+      ngnKobo: mrrNgnKobo, usdCents: mrrUsdCents,
+      note: "Estimate from configured plan prices; annual subscriptions count as annual ÷ 12.",
+    },
     recentEvents: events.map((e) => ({
       id: e.id, provider: e.provider, type: e.type, userId: e.userId,
       metadata: e.metadata, createdAt: e.createdAt.toISOString(),
@@ -514,13 +629,18 @@ export async function adminBillingSummary(store: Store, config: ServerConfig, no
 export async function billingMe(
   store: Store, config: ServerConfig, user: User, now = new Date(),
 ) {
-  const [ent, subs, events] = await Promise.all([
+  const [ent, live, subs, events] = await Promise.all([
     entitlementFor(store, config, user, now),
+    livePaidEntitlement(store, config, user, now),
     store.listSubscriptions(user.id),
     store.listPaymentEvents(user.id, 50),
   ]);
   return {
     entitlement: serializeEntitlement(ent),
+    // Provider-paid subscription underneath any admin grant (the one
+    // cancel/change-plan acts on); null when not paying.
+    paidSubscription: hasLivePaidSubscription(live)
+      ? serializeEntitlement(live) : null,
     subscriptions: subs.map(serializeSubscription),
     paymentHistory: events
       .filter((e) => !e.type.startsWith("checkout."))
@@ -531,6 +651,8 @@ export async function billingMe(
     providers: {
       paystack: paystackConfigured(config),
       stripe: stripeConfigured(config),
+      paystackAnnual: paystackAnnualConfigured(config),
+      stripeAnnual: stripeAnnualConfigured(config),
     },
   };
 }
@@ -541,12 +663,20 @@ export function publicPlans(config: ServerConfig) {
   return {
     // Prices are final (owner decision 2026-12-23) and may be shown;
     // paymentsOpen gates purchase CTAs until a provider is configured.
+    // Annual prices show too; annual purchase additionally needs the
+    // annual plan codes/price IDs (providers.*Annual).
     pricingFinal: true,
     paymentsOpen: paystack || stripe,
-    providers: { paystack, stripe },
+    providers: {
+      paystack, stripe,
+      paystackAnnual: paystackAnnualConfigured(config),
+      stripeAnnual: stripeAnnualConfigured(config),
+    },
     plans: (Object.values(config.plans)).map((p) => ({
       id: p.id, name: p.name, blurb: p.blurb,
       priceNgnKobo: p.priceNgnKobo, priceUsdCents: p.priceUsdCents,
+      annualPriceNgnKobo: p.annualPriceNgnKobo,
+      annualPriceUsdCents: p.annualPriceUsdCents,
       quotas: {
         maxProjects: p.quotas.maxProjects,
         maxExportsPerDay: p.quotas.maxExportsPerDay,
@@ -555,6 +685,7 @@ export function publicPlans(config: ServerConfig) {
         bulkQueue: p.quotas.bulkQueue,
         export1080: p.quotas.export1080,
         templates: p.quotas.templates,
+        maxWorkspaceSeats: p.quotas.maxWorkspaceSeats,
       },
     })),
   };

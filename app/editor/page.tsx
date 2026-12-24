@@ -5,7 +5,7 @@ import { EditorApp } from "@/components/editor/editor-app";
 
 export const metadata: Metadata = {
   title: "Editor (local beta)",
-  description: "Build a vertical short in your browser: script, scenes, voiceover, captions, MP4 export. Projects save on your device.",
+  description: "Build a short in your browser — 9:16, 1:1 or 16:9: script, scenes, voiceover, captions, MP4 export. Projects save on your device.",
 };
 
 export default function EditorPage() {

@@ -1,7 +1,9 @@
 /** Server configuration from env. Everything is optional: unconfigured
  * features fail closed with honest 503s, local editor mode keeps working. */
 
-import { getPlans, type PlanDef, type PlanId } from "@/lib/billing/plans";
+import {
+  getPlans, type BillingInterval, type PlanDef, type PlanId,
+} from "@/lib/billing/plans";
 
 function list(v: string | undefined): string[] {
   return (v ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -46,15 +48,30 @@ export interface ServerConfig {
       secretKey?: string;
       planCreator?: string;
       planPro?: string;
+      /** Annual plan codes (PAYSTACK_PLAN_*_ANNUAL); optional on top of
+       * monthly — annual checkout 503s until both are set. */
+      planCreatorAnnual?: string;
+      planProAnnual?: string;
     };
     stripe: {
       secretKey?: string;
       webhookSecret?: string;
       priceCreator?: string;
       pricePro?: string;
+      /** Annual price IDs (STRIPE_PRICE_*_ANNUAL); optional on top of
+       * monthly — annual checkout 503s until both are set. */
+      priceCreatorAnnual?: string;
+      priceProAnnual?: string;
     };
   };
   plans: Record<PlanId, PlanDef>;
+  /** Slice 6 team workspaces. Seat limits live on the plans
+   * (QUOTA_MAX_SEATS / PLAN_<TIER>_MAX_SEATS); these are the abuse caps. */
+  workspaces: {
+    /** Workspaces one user may own (memberships are not capped). */
+    maxOwnedPerUser: number;
+    inviteTtlDays: number;
+  };
 }
 
 export function getConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
@@ -91,15 +108,23 @@ export function getConfig(env: Record<string, string | undefined> = process.env)
         secretKey: env.PAYSTACK_SECRET_KEY || undefined,
         planCreator: env.PAYSTACK_PLAN_CREATOR || undefined,
         planPro: env.PAYSTACK_PLAN_PRO || undefined,
+        planCreatorAnnual: env.PAYSTACK_PLAN_CREATOR_ANNUAL || undefined,
+        planProAnnual: env.PAYSTACK_PLAN_PRO_ANNUAL || undefined,
       },
       stripe: {
         secretKey: env.STRIPE_SECRET_KEY || undefined,
         webhookSecret: env.STRIPE_WEBHOOK_SECRET || undefined,
         priceCreator: env.STRIPE_PRICE_CREATOR || undefined,
         pricePro: env.STRIPE_PRICE_PRO || undefined,
+        priceCreatorAnnual: env.STRIPE_PRICE_CREATOR_ANNUAL || undefined,
+        priceProAnnual: env.STRIPE_PRICE_PRO_ANNUAL || undefined,
       },
     },
     plans: getPlans(env, quotas),
+    workspaces: {
+      maxOwnedPerUser: int(env.WORKSPACE_MAX_OWNED_PER_USER, 5),
+      inviteTtlDays: int(env.WORKSPACE_INVITE_TTL_DAYS, 7),
+    },
   };
 }
 
@@ -135,3 +160,21 @@ export const stripeConfigured = (c: ServerConfig) =>
     && c.billing.stripe.priceCreator && c.billing.stripe.pricePro);
 export const billingConfigured = (c: ServerConfig) =>
   paystackConfigured(c) || stripeConfigured(c);
+
+/** Annual checkout additionally needs both annual plan codes / price IDs
+ * for that provider. Monthly can be live while annual is not (annual
+ * checkout/change then fails closed 503, monthly is unaffected). */
+export const paystackAnnualConfigured = (c: ServerConfig) =>
+  Boolean(paystackConfigured(c)
+    && c.billing.paystack.planCreatorAnnual && c.billing.paystack.planProAnnual);
+export const stripeAnnualConfigured = (c: ServerConfig) =>
+  Boolean(stripeConfigured(c)
+    && c.billing.stripe.priceCreatorAnnual && c.billing.stripe.priceProAnnual);
+export function providerIntervalConfigured(
+  c: ServerConfig, provider: "paystack" | "stripe", interval: BillingInterval,
+): boolean {
+  if (interval === "annual") {
+    return provider === "paystack" ? paystackAnnualConfigured(c) : stripeAnnualConfigured(c);
+  }
+  return provider === "paystack" ? paystackConfigured(c) : stripeConfigured(c);
+}
