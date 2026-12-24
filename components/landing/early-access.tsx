@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react"
 export function EarlyAccess() {
     return (
         <section id="early-access" className="container pb-24 md:pb-32">
-            <div className="mx-auto max-w-[64rem] rounded-xl border border-border bg-card px-6 py-12 text-center shadow-2xl md:px-12">
+            <div className="vb-reveal mx-auto max-w-[64rem] rounded-xl border border-border bg-card px-6 py-12 text-center shadow-2xl md:px-12">
                 <h2 className="font-heading text-3xl leading-[1.1] md:text-5xl">
                     Try the editor — beta
                 </h2>

@@ -25,6 +25,7 @@ function YoutubeIcon({ className }: { className?: string }) {
   );
 }
 import { Button } from "@/components/ui/button";
+import { LoadingSkeleton } from "@/components/ui/skeleton";
 import { fetchMe, type MeState } from "@/components/auth/account-menu";
 import { listProjects } from "@/lib/editor/db";
 import type { Project } from "@/lib/editor/types";
@@ -368,7 +369,7 @@ export function ScheduleApp() {
     } finally { setYtBusy(false); }
   }
 
-  if (loading) return <p className="p-8 text-muted-foreground">Loading your schedule…</p>;
+  if (loading) return <LoadingSkeleton label="Loading your schedule…" className="mx-auto w-full max-w-6xl px-4 py-6" />;
 
   const monthDays = (() => {
     const [y, m] = monthCursor.split("-").map(Number);
@@ -427,13 +428,13 @@ export function ScheduleApp() {
       </p>
 
       {(overdue.length > 0 || dueSoon.length > 0) && (
-        <div className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+        <div className="vb-toast mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
           {overdue.length > 0 && <span className="mr-3 font-medium text-destructive">{overdue.length} overdue</span>}
           {dueSoon.length > 0 && <span>{dueSoon.length} due in the next 24h</span>}
         </div>
       )}
       {notice && (
-        <div className="mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">{notice}</div>
+        <div className="vb-toast mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">{notice}</div>
       )}
 
       {/* Filters + pack */}
@@ -476,7 +477,7 @@ export function ScheduleApp() {
 
       {/* Create/edit form */}
       {form && (
-        <section className="mb-6 space-y-3 rounded-lg border border-primary/50 p-4">
+        <section className="vb-panel mb-6 space-y-3 rounded-lg border border-primary/50 p-4">
           <h2 className="font-semibold">{form.id ? "Edit scheduled post" : "Schedule a post"}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1"><span className={labelCls}>Project</span>
@@ -550,7 +551,7 @@ export function ScheduleApp() {
 
       {/* Views */}
       {view === "month" ? (
-        <section className="mb-6 rounded-lg border border-border p-4">
+        <section className="vb-panel mb-6 rounded-lg border border-border p-4">
           <div className="mb-3 flex items-center gap-2">
             <Button size="sm" variant="outline" onClick={() => {
               const [y, m] = monthCursor.split("-").map(Number);
@@ -566,7 +567,7 @@ export function ScheduleApp() {
               setMonthCursor(new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7));
             }}>→</Button>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-xs">
+          <div key={monthCursor} className="vb-panel grid grid-cols-7 gap-1 text-xs">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
               <div key={d} className="p-1 font-medium text-muted-foreground">{d}</div>
             ))}
@@ -601,8 +602,8 @@ export function ScheduleApp() {
               </Link>.
             </p>
           )}
-          {filtered.map((p) => (
-            <article key={p.id} className={`rounded-lg border p-3 ${isOverdue(p) ? "border-destructive/60" : "border-border"}`}>
+          {filtered.map((p, i) => (
+            <article key={p.id} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }} className={`vb-panel vb-card rounded-lg border p-3 ${isOverdue(p) ? "border-destructive/60" : "border-border"}`}>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold">{p.projectTitle}</span>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{PLATFORM_LABEL[p.platform]}</span>

@@ -8,19 +8,19 @@ export function Hero() {
             <div className="container flex max-w-[64rem] flex-col items-center gap-4 text-center">
                 <Link
                     href="#early-access"
-                    className="rounded-2xl bg-muted px-4 py-1.5 text-sm font-medium"
+                    className="vb-enter rounded-2xl bg-muted px-4 py-1.5 text-sm font-medium"
                 >
                     In development — early access coming soon
                 </Link>
-                <h1 className="font-heading text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight">
+                <h1 className="vb-enter vb-enter-1 font-heading text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight">
                     Create viral shorts with AI, <span className="text-primary">from a single idea</span>
                 </h1>
-                <p className="max-w-[42rem] leading-normal text-muted-foreground sm:text-xl sm:leading-8">
+                <p className="vb-enter vb-enter-2 max-w-[42rem] leading-normal text-muted-foreground sm:text-xl sm:leading-8">
                     VidBuilder is being built to turn a topic into a ready-to-post short video —
                     script, voiceover, visuals, and scheduling for YouTube, TikTok, and Instagram.
                     It is not open yet; early access is coming soon.
                 </p>
-                <div className="flex flex-wrap justify-center gap-4">
+                <div className="vb-enter vb-enter-3 flex flex-wrap justify-center gap-4">
                     <Button asChild size="lg" className="h-11 px-8">
                         <Link href="#early-access">
                             Get early-access updates <ArrowRight className="ml-2 h-4 w-4" />
@@ -33,7 +33,7 @@ export function Hero() {
             </div>
 
             {/* Concept preview of the planned dashboard — not the live product */}
-            <div className="container max-w-6xl mt-16 px-4">
+            <div className="vb-enter vb-enter-4 container max-w-6xl mt-16 px-4">
                 <p className="mb-3 text-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
                     Concept preview — the product is still in development
                 </p>

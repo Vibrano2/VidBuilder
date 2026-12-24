@@ -227,7 +227,7 @@ export function OnboardingPanel({
   return (
     <section
       aria-label="Getting started guide"
-      className="mb-4 space-y-3 rounded-lg border border-primary/40 bg-muted/30 p-4"
+      className="vb-toast mb-4 space-y-3 rounded-lg border border-primary/40 bg-muted/30 p-4"
     >
       <div className="flex items-start gap-3">
         <GraduationCap className="mt-0.5 h-5 w-5 shrink-0" />

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { LoadingSkeleton } from "@/components/ui/skeleton";
 import { fetchMe } from "@/components/auth/account-menu";
 
 interface Entitlement {
@@ -150,7 +151,7 @@ export function BillingClient() {
     }
   }
 
-  if (state === "loading") return <p className="text-muted-foreground">Loading billing…</p>;
+  if (state === "loading") return <LoadingSkeleton label="Loading billing…" />;
 
   if (state === "unconfigured") {
     return (

@@ -199,7 +199,7 @@ export function PwaClient() {
       {!online && (
         <p
           role="status"
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm text-card-foreground shadow-lg"
+          className="vb-toast pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm text-card-foreground shadow-lg"
         >
           <WifiOff className="h-4 w-4" aria-hidden />
           Offline — local projects and the schedule still work. Sign-in,
@@ -208,7 +208,7 @@ export function PwaClient() {
       )}
 
       {updateReady && (
-        <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg">
+        <div className="vb-toast pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg">
           <RefreshCw className="h-5 w-5 shrink-0" aria-hidden />
           <p className="text-sm">
             A new version of VidBuilder is ready. Reload to update — your
@@ -231,7 +231,7 @@ export function PwaClient() {
       )}
 
       {installEvent && (
-        <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg">
+        <div className="vb-toast pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg">
           <Download className="h-5 w-5 shrink-0" aria-hidden />
           <p className="text-sm">
             Install VidBuilder for quick access. The editor&apos;s local
@@ -254,7 +254,7 @@ export function PwaClient() {
       )}
 
       {showIosHelp && !installEvent && (
-        <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg">
+        <div className="vb-toast pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg">
           <Share className="h-5 w-5 shrink-0" aria-hidden />
           <p className="text-sm">
             Install VidBuilder: tap Share, then &ldquo;Add to Home

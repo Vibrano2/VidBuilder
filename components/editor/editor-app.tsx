@@ -6,6 +6,7 @@ import {
   Plus, Search, Trash2, Upload, Volume2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadingSkeleton } from "@/components/ui/skeleton";
 import {
   aspectRatioPlatformNote, countWords, defaultOverlay, distributeDurations,
   estimateDurationSec, exportSize, formatTime, normalizeProject, packagingText,
@@ -783,7 +784,7 @@ export function EditorApp() {
     }
   };
 
-  if (loading) return <p className="p-8 text-muted-foreground">Loading your projects…</p>;
+  if (loading) return <LoadingSkeleton label="Loading your projects…" className="mx-auto w-full max-w-6xl px-4 py-6" />;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6">
@@ -804,7 +805,7 @@ export function EditorApp() {
       </div>
 
       {notice && (
-        <div className="mb-4 flex items-start justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+        <div className="vb-toast mb-4 flex items-start justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
           <span>{notice}</span>
           <button aria-label="Dismiss" onClick={() => setNotice("")}><X className="h-4 w-4" /></button>
         </div>
@@ -920,7 +921,7 @@ export function EditorApp() {
       </div>
 
       {!project ? (
-        <div className="space-y-3 rounded-lg border border-dashed border-border p-10 text-center text-muted-foreground">
+        <div className="vb-panel space-y-3 rounded-lg border border-dashed border-border p-10 text-center text-muted-foreground">
           <p>Create a project to start building a short. Everything stays on this device — no account needed.</p>
           <p>
             New here?{" "}
@@ -934,7 +935,7 @@ export function EditorApp() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-6">
             {/* Script */}
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <div>
                 <label className={labelCls}>Title</label>
                 <input className={inputCls} value={project.title} onChange={(e) => patch((p) => ({ ...p, title: e.target.value }))} />
@@ -976,7 +977,7 @@ export function EditorApp() {
             />
 
             {/* Audio */}
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Audio</h2>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-3 py-2">
@@ -1029,7 +1030,7 @@ export function EditorApp() {
                     const selected = !project.music && project.libraryMusicId === id;
                     const previewing = audition === `music:${id}`;
                     return (
-                      <div key={id} className={`rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`}>
+                      <div key={id} className={`vb-card rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`}>
                         <p className="text-sm font-medium">{MUSIC_TRACKS[id].name}
                           <span className="ml-2 text-xs font-normal text-muted-foreground">{MUSIC_TRACKS[id].bpm} BPM loop</span>
                           {selected && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs">Project music</span>}
@@ -1077,7 +1078,7 @@ export function EditorApp() {
             </section>
 
             {/* Scenes */}
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Scenes ({project.scenes.length})</h2>
                 <Button size="sm" variant="outline" onClick={() => patch((p) => ({
@@ -1152,7 +1153,7 @@ export function EditorApp() {
             </section>
 
             {/* Packaging */}
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Packaging</h2>
               <p className="text-xs text-muted-foreground">
                 {aspectRatioPlatformNote(aspectRatio)} The packaging download includes this note;
@@ -1202,7 +1203,7 @@ export function EditorApp() {
               <span className="text-xs text-muted-foreground">{formatTime(time)} / {formatTime(duration)}</span>
             </div>
 
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Aspect ratio</h2>
               <div className="grid gap-2 sm:grid-cols-3">
                 {ASPECT_RATIOS.map((id) => (
@@ -1223,7 +1224,7 @@ export function EditorApp() {
               </p>
             </section>
 
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Template & captions</h2>
               <div className="grid gap-2 sm:grid-cols-2">
                 {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
@@ -1306,7 +1307,7 @@ export function EditorApp() {
               </label>
             </section>
 
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <h2 className="font-semibold">Logo / watermark</h2>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-3 py-2">
@@ -1344,7 +1345,7 @@ export function EditorApp() {
               )}
             </section>
 
-            <section className="space-y-3 rounded-lg border border-border p-4">
+            <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <h2 className="flex items-center gap-2 font-semibold"><Film className="h-4 w-4" /> Export MP4</h2>
               {!support.video && <p className="text-sm text-muted-foreground">{support.reason}</p>}
               <div>
@@ -1426,7 +1427,7 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
   const patchOverlay = (next: Partial<typeof overlay>) =>
     onChange({ ...scene, overlay: { ...overlay, ...next } });
   return (
-    <div className={`space-y-2 rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`} onClick={onSelect}>
+    <div className={`vb-panel space-y-2 rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`} style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }} onClick={onSelect}>
       <div className="flex items-center gap-2 text-sm">
         <span className="font-semibold">#{index + 1}</span>
         <span className="text-muted-foreground">{scene.media ? `${scene.media.kind}: ${scene.media.name}` : "no visual yet"}</span>

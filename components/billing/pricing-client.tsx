@@ -69,7 +69,7 @@ export function PricingClient({ data }: { data: PricingData }) {
   return (
     <div>
       {!data.paymentsOpen && (
-        <div className="mx-auto mb-10 max-w-3xl rounded-lg border border-border bg-card px-5 py-4 text-center text-sm text-muted-foreground">
+        <div className="vb-enter mx-auto mb-10 max-w-3xl rounded-lg border border-border bg-card px-5 py-4 text-center text-sm text-muted-foreground">
           <span className="font-medium text-foreground">Beta — payments opening soon.</span>{" "}
           Prices below are final, but paid plans are not open on this
           deployment yet, so nothing can be bought here today. The editor
@@ -117,10 +117,11 @@ export function PricingClient({ data }: { data: PricingData }) {
       {error && <p className="mb-6 text-center text-sm text-destructive">{error}</p>}
 
       <div className="grid gap-6 md:grid-cols-3">
-        {data.plans.map((plan) => (
+        {data.plans.map((plan, i) => (
           <section
             key={plan.id}
-            className={`flex flex-col rounded-xl border bg-card p-6 ${
+            style={{ animationDelay: `${i * 90}ms` }}
+            className={`vb-enter vb-card flex flex-col rounded-xl border bg-card p-6 ${
               plan.id === "creator" ? "border-primary" : "border-border"}`}
           >
             <h2 className="font-heading text-2xl">{plan.name}</h2>

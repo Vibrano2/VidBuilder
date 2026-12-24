@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { LoadingSkeleton } from "@/components/ui/skeleton";
 import { fetchMe, type MeState } from "@/components/auth/account-menu";
 import { storeWorkspaceId } from "@/components/workspaces/workspace-switcher";
 
@@ -59,7 +60,7 @@ function AcceptForm() {
     }
   };
 
-  if (!me) return <p className="text-muted-foreground">Loading invite…</p>;
+  if (!me) return <LoadingSkeleton label="Loading invite…" />;
   if (!me.cloudConfigured) {
     return (
       <p className="text-muted-foreground">
@@ -137,7 +138,7 @@ function AcceptForm() {
 
 export function AcceptClient() {
   return (
-    <Suspense fallback={<p className="text-muted-foreground">Loading invite…</p>}>
+    <Suspense fallback={<LoadingSkeleton label="Loading invite…" />}>
       <AcceptForm />
     </Suspense>
   );

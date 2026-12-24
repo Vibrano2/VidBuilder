@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Standalone output for the cPanel/Passenger deploy (see README
+  // "cPanel standalone deploy"): `next build` emits .next/standalone
+  // with a self-contained server.js + traced node_modules, so the
+  // deploy tree needs no `npm install` on the host. Dev and CI are
+  // unaffected (dev ignores it; CI just builds).
+  output: "standalone",
   // PWA (Slice 8): the service worker and manifest must never be served
   // stale from an HTTP cache, or deploys/updates would be invisible.
   // (app/sw.js/route.ts sets the same headers; this covers CDNs that

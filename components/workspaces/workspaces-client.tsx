@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { LoadingSkeleton } from "@/components/ui/skeleton";
 import { fetchMe, type MeState } from "@/components/auth/account-menu";
 import {
   fetchWorkspaces, storeWorkspaceId, type WorkspaceSummary,
@@ -165,7 +166,7 @@ export function WorkspacesClient() {
     await refresh();
   });
 
-  if (loading) return <p className="text-muted-foreground">Loading workspaces…</p>;
+  if (loading) return <LoadingSkeleton label="Loading workspaces…" />;
   if (!me?.cloudConfigured) {
     return (
       <p className="text-muted-foreground">

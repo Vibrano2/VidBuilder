@@ -58,7 +58,7 @@ const features = [
 export function Features() {
     return (
         <section id="features" className="container space-y-6 py-8 md:py-12 lg:py-24">
-            <div className="mx-auto flex max-w-[58rem] flex-col items-center space-y-4 text-center">
+            <div className="vb-reveal mx-auto flex max-w-[58rem] flex-col items-center space-y-4 text-center">
                 <h2 className="font-heading text-3xl leading-[1.1] sm:text-3xl md:text-6xl">
                     What we&apos;re building
                 </h2>
@@ -70,7 +70,7 @@ export function Features() {
             </div>
             <div className="mx-auto grid justify-center gap-4 sm:grid-cols-2 md:max-w-[64rem] md:grid-cols-3">
                 {features.map((feature) => (
-                    <div key={feature.title} className="relative overflow-hidden rounded-lg border bg-background p-2">
+                    <div key={feature.title} className="vb-reveal vb-card relative overflow-hidden rounded-lg border bg-background p-2">
                         <div className="flex h-[200px] flex-col justify-between rounded-md p-6">
                             <div className="flex items-start justify-between">
                                 <feature.icon className="h-12 w-12 text-primary" />

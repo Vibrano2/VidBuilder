@@ -12,11 +12,39 @@ function int(v: string | undefined, fallback: number): number {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
+/** TCP port from env: unset/invalid/out-of-range = undefined (not a
+ * silent default — a mistyped SMTP_PORT must fail closed, not send
+ * credentials to an unexpected port). */
+function port(v: string | undefined): number | undefined {
+  if (!v) return undefined;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : undefined;
+}
+/** Boolean env: "true"/"1" = true, "false"/"0" = false, else undefined. */
+function bool(v: string | undefined): boolean | undefined {
+  const t = (v ?? "").trim().toLowerCase();
+  if (t === "true" || t === "1") return true;
+  if (t === "false" || t === "0") return false;
+  return undefined;
+}
 
 export interface ServerConfig {
   databaseUrl?: string;
   resendApiKey?: string;
   emailFrom?: string;
+  /** SMTP fallback for email (used only when Resend is unconfigured).
+   * All of host/port/user/pass plus a From (SMTP_FROM or EMAIL_FROM)
+   * are required; anything missing = fail closed. `secure` is implicit
+   * TLS (port 465 style); unset = inferred from the port (465 → true,
+   * otherwise STARTTLS). */
+  smtp: {
+    host?: string;
+    port?: number;
+    user?: string;
+    pass?: string;
+    from?: string;
+    secure?: boolean;
+  };
   storage: {
     endpoint?: string;
     bucket?: string;
@@ -85,6 +113,14 @@ export function getConfig(env: Record<string, string | undefined> = process.env)
     databaseUrl: env.DATABASE_URL || undefined,
     resendApiKey: env.RESEND_API_KEY || undefined,
     emailFrom: env.EMAIL_FROM || undefined,
+    smtp: {
+      host: env.SMTP_HOST || undefined,
+      port: port(env.SMTP_PORT),
+      user: env.SMTP_USER || undefined,
+      pass: env.SMTP_PASS || undefined,
+      from: env.SMTP_FROM || undefined,
+      secure: bool(env.SMTP_SECURE),
+    },
     storage: {
       endpoint: env.STORAGE_ENDPOINT || undefined,
       bucket: env.STORAGE_BUCKET || undefined,
@@ -129,7 +165,13 @@ export function getConfig(env: Record<string, string | undefined> = process.env)
 }
 
 export const cloudConfigured = (c: ServerConfig) => Boolean(c.databaseUrl);
-export const emailConfigured = (c: ServerConfig) => Boolean(c.resendApiKey && c.emailFrom);
+export const resendConfigured = (c: ServerConfig) => Boolean(c.resendApiKey && c.emailFrom);
+export const smtpConfigured = (c: ServerConfig) =>
+  Boolean(c.smtp.host && c.smtp.port && c.smtp.user && c.smtp.pass
+    && (c.smtp.from || c.emailFrom));
+/** Any email transport usable. Precedence (mailer): Resend, then SMTP. */
+export const emailConfigured = (c: ServerConfig) =>
+  resendConfigured(c) || smtpConfigured(c);
 export const storageConfigured = (c: ServerConfig) =>
   Boolean(c.storage.endpoint && c.storage.bucket && c.storage.accessKeyId && c.storage.secretAccessKey);
 

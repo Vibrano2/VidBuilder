@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { LoadingSkeleton } from "@/components/ui/skeleton";
 import { fetchMe } from "@/components/auth/account-menu";
 import { AnalyticsPanel } from "@/components/admin/analytics-panel";
 
@@ -63,7 +64,7 @@ export default function AdminPage() {
     else load().then((r) => { setUsers(r.users); setState(r.state); setBilling(r.billing); });
   };
 
-  if (state === "loading") return <p className="p-8 text-muted-foreground">Loading…</p>;
+  if (state === "loading") return <LoadingSkeleton label="Loading…" className="mx-auto w-full max-w-6xl px-4 py-6" />;
   if (state === "denied") {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
