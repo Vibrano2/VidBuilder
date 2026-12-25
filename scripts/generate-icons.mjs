@@ -2,8 +2,8 @@
 /**
  * Procedural PWA icon generation (Slice 8) — no image dependencies and
  * no third-party/copyrighted artwork. Draws the VidBuilder mark (a
- * vertical 9:16 phone outline with a play triangle, white/blue on the
- * brand near-black) with signed-distance functions, supersampled 4x,
+ * vertical 9:16 phone outline with a play triangle, pale/sky blue on
+ * the brand dark navy) with signed-distance functions, supersampled 4x,
  * and encodes PNGs with a hand-rolled encoder (node:zlib only).
  *
  * Usage: node scripts/generate-icons.mjs
@@ -103,10 +103,10 @@ function sdTriangle(x, y) {
   return (inside ? -1 : 1) * Math.sqrt(d); // negative inside, like sdRoundBox
 }
 
-const BG_TOP = [16, 16, 20]; // near-black brand background, slight lift
-const BG_BOTTOM = [10, 10, 12];
-const BLUE = [59, 110, 246]; // sidebar-primary blue family
-const WHITE = [250, 250, 250];
+const BG_TOP = [12, 36, 56]; // #0C2438 dark navy surface
+const BG_BOTTOM = [7, 24, 38]; // #071826
+const BLUE = [126, 211, 247]; // #7ED3F7 brand light blue
+const WHITE = [230, 244, 254]; // #E6F4FE
 
 /**
  * Colour at unit-space point. `scale` shrinks the mark into the maskable

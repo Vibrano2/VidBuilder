@@ -46,98 +46,84 @@
 
 :root {
   --radius: 0.5rem;
-  /* Light mode - Clean, High Contrast */
-  --background: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
-
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Light blue brand (🩵): brand #7ED3F7, accent #38BDF8, pale #A5E3FF,
+   * navy text on primary #04263B, links on light #0369A1. */
+  --brand: #7ed3f7;
+  --brand-accent: #38bdf8;
+  --brand-pale: #a5e3ff;
+  --brand-navy: #04263b;
+  --background: #f2faff;
+  --foreground: #04263b;
+  --card: #ffffff;
+  --card-foreground: #04263b;
+  --popover: #ffffff;
+  --popover-foreground: #04263b;
+  --primary: #7ed3f7;
+  --primary-foreground: #04263b;
+  --secondary: #e0f2fe;
+  --secondary-foreground: #04263b;
+  --muted: #e6f4fe;
+  --muted-foreground: #33566b;
+  --accent: #a5e3ff;
+  --accent-foreground: #04263b;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #bae6fd;
+  --input: #bae6fd;
+  --ring: #38bdf8;
+  --chart-1: #38bdf8;
+  --chart-2: #0369a1;
+  --chart-3: #7ed3f7;
+  --chart-4: #0c4a6e;
+  --chart-5: #a5e3ff;
+  --sidebar: #f2faff;
+  --sidebar-foreground: #04263b;
+  --sidebar-primary: #7ed3f7;
+  --sidebar-primary-foreground: #04263b;
+  --sidebar-accent: #e0f2fe;
+  --sidebar-accent-foreground: #04263b;
+  --sidebar-border: #bae6fd;
+  --sidebar-ring: #38bdf8;
 }
 
 .dark {
-  /* Dark mode - Premium Deep Blacks (No Purple) */
-  --background: oklch(0.1 0 0);
-  /* Almost black */
-  --foreground: oklch(0.985 0 0);
-
-  --card: oklch(0.13 0 0);
-  /* Slightly lighter black */
-  --card-foreground: oklch(0.985 0 0);
-
-  --popover: oklch(0.13 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-
-  --primary: oklch(0.985 0 0);
-  /* White primary for strong contrast */
-  --primary-foreground: oklch(0.1 0 0);
-
-  --secondary: oklch(0.18 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-
-  --muted: oklch(0.18 0 0);
-  --muted-foreground: oklch(0.65 0 0);
-
-  --accent: oklch(0.18 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.985 0 0);
-
-  --border: oklch(0.2 0 0);
-  --input: oklch(0.2 0 0);
-  --ring: oklch(0.4 0 0);
-
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-
-  --sidebar: oklch(0.13 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.2 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.2 0 0);
-  --sidebar-ring: oklch(0.4 0 0);
+  /* Dark navy surfaces with light-blue primary. */
+  --brand: #7ed3f7;
+  --brand-accent: #38bdf8;
+  --brand-pale: #a5e3ff;
+  --brand-navy: #04263b;
+  --background: #071826;
+  --foreground: #e6f4fe;
+  --card: #0c2438;
+  --card-foreground: #e6f4fe;
+  --popover: #0c2438;
+  --popover-foreground: #e6f4fe;
+  --primary: #7ed3f7;
+  --primary-foreground: #04263b;
+  --secondary: #12344d;
+  --secondary-foreground: #e6f4fe;
+  --muted: #0c2438;
+  --muted-foreground: #a9c6da;
+  --accent: #12344d;
+  --accent-foreground: #e6f4fe;
+  --destructive: #f97066;
+  --destructive-foreground: #2b0a08;
+  --border: #1e415c;
+  --input: #1e415c;
+  --ring: #38bdf8;
+  --chart-1: #38bdf8;
+  --chart-2: #7ed3f7;
+  --chart-3: #a5e3ff;
+  --chart-4: #0369a1;
+  --chart-5: #e6f4fe;
+  --sidebar: #0c2438;
+  --sidebar-foreground: #e6f4fe;
+  --sidebar-primary: #7ed3f7;
+  --sidebar-primary-foreground: #04263b;
+  --sidebar-accent: #12344d;
+  --sidebar-accent-foreground: #e6f4fe;
+  --sidebar-border: #1e415c;
+  --sidebar-ring: #38bdf8;
 }
 
 @layer base {
@@ -145,9 +131,69 @@
     @apply border-border outline-ring/50;
   }
 
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
   }
+
+  /* No horizontal overflow at 320/360/390/540px: long words, emails and
+   * URLs wrap instead of pushing the page sideways. */
+  h1, h2, h3, h4, p, li, a, span, label, td, th {
+    overflow-wrap: break-word;
+  }
+  code, pre {
+    overflow-wrap: anywhere;
+  }
+  img, canvas, video, svg {
+    max-width: 100%;
+  }
+  input, select, textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+  :focus-visible {
+    outline-color: #38bdf8;
+  }
+  /* Disabled = desaturated grey/navy, never pale blue (which reads as
+   * an enabled light-blue primary). Pair with a visible reason. */
+  button:disabled,
+  [aria-disabled="true"] {
+    filter: saturate(0.15);
+    cursor: not-allowed;
+  }
+}
+
+@layer utilities {
+  /* Tailwind's container has no centring/padding by default here. */
+  .container {
+    margin-inline: auto;
+    padding-inline: 1rem;
+    width: 100%;
+  }
+}
+
+/* Logo mark: sky -> deep blue gradient (no violet). */
+.vb-logo-gradient {
+  background: linear-gradient(135deg, #a5e3ff 0%, #7ed3f7 45%, #0369a1 100%);
+}
+/* Text links: deep blue on light surfaces, brand blue on dark. */
+.vb-link {
+  color: #0369a1;
+}
+.dark .vb-link {
+  color: #7ed3f7;
+}
+/* Light legal surface inside the dark app: navy text, deep-blue links. */
+.vb-legal a {
+  color: #0369a1;
+}
+.vb-legal :focus-visible {
+  outline-color: #0369a1;
 }
 
 @utility font-heading {

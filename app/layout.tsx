@@ -7,11 +7,11 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 const description =
-  "VidBuilder is an AI short-video generator in development: turn a topic into a ready-to-post short for YouTube, TikTok, and Instagram. Early access coming soon.";
+  "Try the free VidBuilder beta editor: turn a script, voiceover and visuals into a captioned short for YouTube, TikTok and Instagram — no account needed. Cloud early access is invite-only.";
 
 export const metadata: Metadata = {
   title: {
-    default: "VidBuilder — AI Short Video Generator (Coming Soon)",
+    default: "VidBuilder — Free Beta Short-Video Editor",
     template: "%s — VidBuilder",
   },
   description,
@@ -24,14 +24,14 @@ export const metadata: Metadata = {
     "video automation",
   ],
   openGraph: {
-    title: "VidBuilder — AI Short Video Generator (Coming Soon)",
+    title: "VidBuilder — Free Beta Short-Video Editor",
     description,
     siteName: "VidBuilder",
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: "VidBuilder — AI Short Video Generator (Coming Soon)",
+    title: "VidBuilder — Free Beta Short-Video Editor",
     description,
   },
   robots: {

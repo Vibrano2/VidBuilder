@@ -33,7 +33,7 @@ import { newId } from "@/lib/editor/types";
 import {
   aspectRatioNoteForPlatform, bulkSchedule, canTransition, copyTextForPost, findConflicts, formatInTz,
   isDueSoon, isOverdue, packZip, planBulk, postPackText, scheduleCsv, scheduleIcs,
-  suggestedFileName, utcToZonedParts, validatePostInput, zonedTimeToUtc,
+  suggestedFileName, timezoneLabel, utcOffsetLabel, utcToZonedParts, validatePostInput, zonedTimeToUtc,
   PLATFORMS, PLATFORM_LABEL, POST_STATUSES,
   type ConflictMode, type Platform, type PostStatus, type ScheduledPost, type ScheduledPostInput,
 } from "@/lib/schedule/logic";
@@ -79,7 +79,7 @@ export function ScheduleApp() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<"list" | "month">("list");
-  const [displayTz, setDisplayTz] = useState("Europe/Berlin");
+  const [displayTz, setDisplayTz] = useState(browserTz);
   const [monthCursor, setMonthCursor] = useState(todayStr().slice(0, 7));
   const [filterPlatform, setFilterPlatform] = useState<"all" | Platform>("all");
   const [filterStatus, setFilterStatus] = useState<"all" | PostStatus>("all");
@@ -93,7 +93,8 @@ export function ScheduleApp() {
   const [bulkPlatform, setBulkPlatform] = useState<Platform>("tiktok");
   const [bulkStart, setBulkStart] = useState(todayStr());
   const [bulkTime, setBulkTime] = useState("19:00");
-  const [bulkTz, setBulkTz] = useState("Europe/Berlin");
+  const [bulkTz, setBulkTz] = useState(browserTz);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [bulkMode, setBulkMode] = useState<ConflictMode>("skip");
   const [bulkPreview, setBulkPreview] = useState<ScheduledPostInput[] | null>(null);
   // youtube
@@ -172,7 +173,7 @@ export function ScheduleApp() {
     const platform: Platform = p.settings?.aspectRatio === "16:9" ? "youtube" : "tiktok";
     setForm({
       id: null, localProjectId: p.id, projectTitle: p.title,
-      platform, date: todayStr(), time: "19:00", timezone: tz === "UTC" ? "Europe/Berlin" : tz,
+      platform, date: todayStr(), time: "19:00", timezone: tz,
       status: "scheduled",
       title: p.packaging.title || p.title,
       caption: p.packaging.caption, hashtags: p.packaging.hashtags,
@@ -382,20 +383,31 @@ export function ScheduleApp() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <CalendarDays className="h-6 w-6" />
-        <h1 className="text-xl font-bold">Posting schedule
-          <span className="ml-2 text-sm font-medium text-muted-foreground">
+        <CalendarDays className="h-6 w-6 shrink-0 text-[#38BDF8]" />
+        <h1 className="min-w-0 text-xl font-bold">Posting schedule
+          <span className="block text-sm font-medium text-muted-foreground sm:ml-2 sm:inline">
             {cloudMode
               ? (activeWorkspace ? `${activeWorkspace.name} queue (shared)` : "cloud queue (synced)")
               : "local queue — saves in this browser"}
+            {" "}· times in {timezoneLabel(displayTz)}
           </span>
         </h1>
-        <span className="ml-auto flex gap-2">
-          <Button size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}><List className="mr-1 h-4 w-4" /> Agenda</Button>
-          <Button size="sm" variant={view === "month" ? "default" : "outline"} onClick={() => setView("month")}><CalendarDays className="mr-1 h-4 w-4" /> Month</Button>
-          <Button size="sm" disabled={readOnly} onClick={() => setForm({
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <span role="tablist" aria-label="Schedule view" className="inline-flex rounded-md border border-border bg-muted p-1">
+            <button type="button" role="tab" aria-selected={view === "list"} onClick={() => setView("list")}
+              className={`inline-flex items-center rounded px-2.5 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[#38BDF8] ${view === "list" ? "bg-[#12344D] text-[#E6F4FE]" : "text-muted-foreground hover:text-foreground"}`}>
+              <List className="mr-1 h-4 w-4" /> Agenda
+            </button>
+            <button type="button" role="tab" aria-selected={view === "month"} onClick={() => setView("month")}
+              className={`inline-flex items-center rounded px-2.5 py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[#38BDF8] ${view === "month" ? "bg-[#12344D] text-[#E6F4FE]" : "text-muted-foreground hover:text-foreground"}`}>
+              <CalendarDays className="mr-1 h-4 w-4" /> Month
+            </button>
+          </span>
+          <Button size="sm" disabled={readOnly}
+            title={readOnly ? "Viewer access is read-only, so you cannot add posts." : undefined}
+            onClick={() => setForm({
             id: null, localProjectId: "", projectTitle: "", platform: "tiktok",
-            date: todayStr(), time: "19:00", timezone: "Europe/Berlin", status: "scheduled",
+            date: todayStr(), time: "19:00", timezone: browserTz, status: "scheduled",
             title: "", caption: "", hashtags: "", notes: "", postedUrl: "",
           })}><Plus className="mr-1 h-4 w-4" /> Add post</Button>
         </span>
@@ -419,12 +431,13 @@ export function ScheduleApp() {
         </div>
       )}
 
-      <p className="mb-4 text-sm text-muted-foreground">
-        This is a planner: VidBuilder does <strong>not</strong> post to TikTok, Instagram, or WoopSocial for you.
-        Export the MP4 in the <Link href="/editor" className="underline">editor</Link>, then upload it yourself or via
-        WoopSocial using the pack/handoff below. The only automatic publish is a YouTube upload you start
-        (with a scheduled publish time) when that beta is configured.
-        {!cloudMode && me?.cloudConfigured && <> <Link href="/login?next=/schedule" className="underline">Sign in</Link> to sync this queue to the cloud.</>}
+      <p className="mb-4 max-w-3xl text-sm leading-6 text-muted-foreground">
+        Plan your posts here — VidBuilder does <strong className="text-foreground">not</strong> post
+        to TikTok, Instagram or WoopSocial for you. Export the MP4 in the{" "}
+        <Link href="/editor" className="vb-link underline underline-offset-4">editor</Link>,
+        then upload it yourself using the pack or handoff below.
+        {!cloudMode && me?.cloudConfigured && <> <Link href="/login?next=/schedule" className="vb-link underline underline-offset-4">Sign in</Link> to sync this queue to the cloud.</>}
+        {readOnly && <> Viewer access is read-only, so adding and editing are turned off.</>}
       </p>
 
       {(overdue.length > 0 || dueSoon.length > 0) && (
@@ -437,12 +450,17 @@ export function ScheduleApp() {
         <div className="vb-toast mb-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">{notice}</div>
       )}
 
-      {/* Filters + pack */}
-      <div className="mb-4 flex flex-wrap items-end gap-2 text-sm">
-        <label className="space-y-1"><span className={labelCls}>Show times in</span>
+      {/* Filters + pack (collapsible on mobile) */}
+      <button type="button" aria-expanded={filtersOpen} aria-controls="schedule-filters"
+        onClick={() => setFiltersOpen((v) => !v)}
+        className="mb-3 inline-flex items-center gap-1 rounded-md border border-border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[#38BDF8] md:hidden">
+        {filtersOpen ? "Hide filters & export" : "Filters & export"}
+      </button>
+      <div id="schedule-filters" className={`mb-4 flex-wrap items-end gap-2 text-sm ${filtersOpen ? "flex" : "hidden"} md:flex`}>
+        <label className="min-w-0 flex-1 basis-44 space-y-1"><span className={labelCls}>Show times in</span>
           <select className={inputCls} value={displayTz} onChange={(e) => setDisplayTz(e.target.value)}>
             {[browserTz, ...TIMEZONES.filter((t) => t !== browserTz)].map((tz) => (
-              <option key={tz} value={tz}>{tz}{tz === browserTz ? " (this device)" : ""}</option>
+              <option key={tz} value={tz}>{timezoneLabel(tz)}{tz === browserTz ? " — this device" : ""}</option>
             ))}
           </select></label>
         <label className="space-y-1"><span className={labelCls}>Platform</span>
@@ -459,7 +477,7 @@ export function ScheduleApp() {
           <input type="date" className={inputCls} value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} /></label>
         <label className="space-y-1"><span className={labelCls}>To</span>
           <input type="date" className={inputCls} value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} /></label>
-        <span className="flex gap-2">
+        <span className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={!filtered.length}
             onClick={() => download(packZip(filtered) as BlobPart, "vidbuilder-posting-pack.zip", "application/zip")}>
             <Download className="mr-1 h-4 w-4" /> Pack (.zip)
@@ -470,7 +488,10 @@ export function ScheduleApp() {
             onClick={() => download(scheduleIcs(filtered), "schedule.ics", "text/calendar")}>Calendar (.ics)</Button>
         </span>
       </div>
-      <p className="mb-4 text-xs text-muted-foreground">
+      <p className="mb-4 text-xs leading-5 text-muted-foreground">
+        {filtered.length === 0
+          ? "Export is turned off because there are no posts to export yet — add a post first, then download its pack, CSV or calendar file. "
+          : ""}
         Packs contain captions + schedule files only, not videos — attach each exported MP4 yourself
         (suggested file names are in the pack).
       </p>
@@ -506,7 +527,7 @@ export function ScheduleApp() {
             <label className="space-y-1"><span className={labelCls}>Date</span>
               <input type="date" className={inputCls} value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
               <label className="space-y-1"><span className={labelCls}>Time</span>
                 <input type="time" className={inputCls} value={form.time}
                   onChange={(e) => setForm({ ...form, time: e.target.value })} /></label>
@@ -514,7 +535,7 @@ export function ScheduleApp() {
                 <select className={inputCls} value={form.timezone}
                   onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
                   {[browserTz, ...TIMEZONES.filter((t) => t !== browserTz)].map((tz) => (
-                    <option key={tz} value={tz}>{tz}</option>
+                    <option key={tz} value={tz}>{timezoneLabel(tz)}{tz === browserTz ? " — this device" : ""}</option>
                   ))}
                 </select></label>
             </div>
@@ -543,7 +564,7 @@ export function ScheduleApp() {
               onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
           {formWarnings.map((w) => <p key={w} className="text-sm text-destructive">{w}</p>)}
           <div className="flex gap-2">
-            <Button size="sm" onClick={submitForm}>{form.id ? "Save changes" : "Add to queue"}</Button>
+            <Button size="sm" variant="secondary" onClick={submitForm}>{form.id ? "Save changes" : "Add to queue"}</Button>
             <Button size="sm" variant="outline" onClick={() => setForm(null)}>Cancel</Button>
           </div>
         </section>
@@ -560,14 +581,14 @@ export function ScheduleApp() {
             <h2 className="font-semibold">
               {new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
                 .format(new Date(Date.UTC(monthDays.y, monthDays.m - 1, 1)))}
-              <span className="ml-2 text-sm font-normal text-muted-foreground">({displayTz})</span>
+              <span className="ml-2 text-sm font-normal text-muted-foreground">({timezoneLabel(displayTz)})</span>
             </h2>
             <Button size="sm" variant="outline" onClick={() => {
               const [y, m] = monthCursor.split("-").map(Number);
               setMonthCursor(new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7));
             }}>→</Button>
           </div>
-          <div key={monthCursor} className="vb-panel grid grid-cols-7 gap-1 text-xs">
+          <div key={monthCursor} className="vb-panel grid grid-cols-7 gap-1 text-xs [&>*]:min-w-0">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
               <div key={d} className="p-1 font-medium text-muted-foreground">{d}</div>
             ))}
@@ -594,32 +615,46 @@ export function ScheduleApp() {
       ) : (
         <section className="mb-6 space-y-2">
           {filtered.length === 0 && (
-            <p className="rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
-              Nothing in this queue yet. Add a post, bulk-queue your stockpile below,
-              or tap “Schedule” on a project in the editor. No project yet?{" "}
-              <Link href="/editor?onboarding=1" className="underline">
-                Make your first short with the guided sample
-              </Link>.
-            </p>
+            <div className="rounded-lg border border-dashed border-border p-6 text-left text-muted-foreground sm:p-8">
+              <p className="font-medium text-foreground">Nothing in this queue yet.</p>
+              <p className="mt-1 text-sm leading-6">
+                Add a post, bulk-queue your stockpile below, or tap
+                “Schedule” on a project in the editor.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={readOnly}
+                  title={readOnly ? "Viewer access is read-only, so you cannot add posts." : undefined}
+                  onClick={() => setForm({
+                    id: null, localProjectId: "", projectTitle: "", platform: "tiktok",
+                    date: todayStr(), time: "19:00", timezone: browserTz, status: "scheduled",
+                    title: "", caption: "", hashtags: "", notes: "", postedUrl: "",
+                  })}>
+                  <Plus className="mr-1 h-4 w-4" /> Add your first post
+                </Button>
+                <Button asChild size="sm" variant="ghost" className="h-auto max-w-full shrink whitespace-normal text-left">
+                  <Link href="/editor?onboarding=1">Make a short with the guided sample</Link>
+                </Button>
+              </div>
+            </div>
           )}
           {filtered.map((p, i) => (
             <article key={p.id} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }} className={`vb-panel vb-card rounded-lg border p-3 ${isOverdue(p) ? "border-destructive/60" : "border-border"}`}>
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-semibold">{p.projectTitle}</span>
+                <span className="min-w-0 break-words font-semibold">{p.projectTitle}</span>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{PLATFORM_LABEL[p.platform]}</span>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{p.status}</span>
                 {isOverdue(p) && <span className="rounded-full bg-destructive/20 px-2 py-0.5 text-xs font-medium">overdue</span>}
                 {isDueSoon(p) && <span className="rounded-full bg-primary/20 px-2 py-0.5 text-xs font-medium">due soon</span>}
                 <span className="text-muted-foreground">
-                  {formatInTz(p.scheduledAt, displayTz)} ({displayTz})
-                  {p.timezone !== displayTz && <> · planned {formatInTz(p.scheduledAt, p.timezone)} {p.timezone}</>}
+                  {formatInTz(p.scheduledAt, displayTz)} ({utcOffsetLabel(displayTz, new Date(p.scheduledAt))})
+                  {p.timezone !== displayTz && <> · planned {formatInTz(p.scheduledAt, p.timezone)} {timezoneLabel(p.timezone, new Date(p.scheduledAt))}</>}
                 </span>
               </div>
               {(p.title || p.caption) && (
                 <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.title}{p.caption ? ` — ${p.caption}` : ""}</p>
               )}
               {p.postedUrl && (
-                <a href={p.postedUrl} target="_blank" rel="noreferrer" className="text-sm underline">{p.postedUrl}</a>
+                <a href={p.postedUrl} target="_blank" rel="noreferrer" className="vb-link break-all text-sm underline underline-offset-4">{p.postedUrl}</a>
               )}
               <div className="mt-2 flex flex-wrap gap-2 text-sm">
                 <Button size="sm" variant="outline" disabled={readOnly} onClick={() => editPost(p)}>Edit</Button>
@@ -664,10 +699,10 @@ export function ScheduleApp() {
           <h2 className="font-semibold">WoopSocial handoff — {handoff.projectTitle} ({PLATFORM_LABEL[handoff.platform]})</h2>
           <p className="text-sm text-muted-foreground">
             VidBuilder does not connect to WoopSocial, TikTok, or Instagram — you do this part.
-            Planned: <strong>{formatInTz(handoff.scheduledAt, handoff.timezone)} ({handoff.timezone})</strong>.
+            Planned: <strong>{formatInTz(handoff.scheduledAt, handoff.timezone)} ({timezoneLabel(handoff.timezone, new Date(handoff.scheduledAt))})</strong>.
           </p>
           <ol className="list-decimal space-y-2 pl-5 text-sm">
-            <li>Export the MP4 in the <Link href="/editor" className="underline">editor</Link> (suggested file name: <code>{suggestedFileName(handoff)}</code>).</li>
+            <li>Export the MP4 in the <Link href="/editor" className="vb-link underline underline-offset-4">editor</Link> (suggested file name: <code className="break-all">{suggestedFileName(handoff)}</code>).</li>
             <li>Open WoopSocial and create a post for your {PLATFORM_LABEL[handoff.platform]} account
               (account must be linked in WoopSocial first — that setup is yours, in WoopSocial).</li>
             <li>Upload the exported MP4 file.</li>
@@ -683,7 +718,7 @@ export function ScheduleApp() {
                 </Button>
               </span>
             </li>
-            <li>Set the date/time in WoopSocial to {formatInTz(handoff.scheduledAt, handoff.timezone)} ({handoff.timezone}), then schedule it there.</li>
+            <li>Set the date/time in WoopSocial to {formatInTz(handoff.scheduledAt, handoff.timezone)} ({timezoneLabel(handoff.timezone, new Date(handoff.scheduledAt))}), then schedule it there.</li>
             <li>Come back here and “Mark posted” with the post URL once it is live.</li>
           </ol>
           <Button size="sm" variant="outline"
@@ -701,7 +736,7 @@ export function ScheduleApp() {
             {planInfo.planName} plan · {planInfo.scheduledPosts}/{planInfo.maxScheduledPosts} active scheduled posts.{" "}
             {!planInfo.bulkQueue && (
               <>Bulk queueing is a Creator/Pro feature for cloud accounts —{" "}
-              <Link href="/pricing" className="underline">see Pricing</Link>, add posts
+              <Link href="/pricing" className="vb-link underline underline-offset-4">see Pricing</Link>, add posts
               one by one, or sign out to use the local queue.</>
             )}
           </p>
@@ -714,13 +749,13 @@ export function ScheduleApp() {
         )}
         <p className="text-sm text-muted-foreground">
           Pick projects in posting order; each gets the next day at the same time
-          (your stockpile pattern, e.g. 19:00 Europe/Berlin). Captions come from each
+          (for example 19:00 each day in {timezoneLabel(bulkTz)}). Captions come from each
           project&apos;s packaging and stay editable per entry afterwards.
         </p>
         {projects.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No local projects yet — create some in the{" "}
-            <Link href="/editor?onboarding=1" className="underline">editor</Link>{" "}
+            <Link href="/editor?onboarding=1" className="vb-link underline underline-offset-4">editor</Link>{" "}
             first (the guided sample takes you to a first export).
           </p>
         )}
@@ -729,7 +764,7 @@ export function ScheduleApp() {
             const idx = bulkSelected.indexOf(p.id);
             return (
               <button key={p.id}
-                className={`rounded-md border px-2 py-1 text-sm ${idx >= 0 ? "border-primary" : "border-border"}`}
+                className={`max-w-full break-words rounded-md border px-2 py-1 text-left text-sm ${idx >= 0 ? "border-primary" : "border-border"}`}
                 onClick={() => setBulkSelected(idx >= 0
                   ? bulkSelected.filter((x) => x !== p.id)
                   : [...bulkSelected, p.id])}>
@@ -749,7 +784,7 @@ export function ScheduleApp() {
             <input type="time" className={inputCls} value={bulkTime} onChange={(e) => setBulkTime(e.target.value)} /></label>
           <label className="space-y-1"><span className={labelCls}>Timezone</span>
             <select className={inputCls} value={bulkTz} onChange={(e) => setBulkTz(e.target.value)}>
-              {[browserTz, ...TIMEZONES.filter((t) => t !== browserTz)].map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+              {[browserTz, ...TIMEZONES.filter((t) => t !== browserTz)].map((tz) => <option key={tz} value={tz}>{timezoneLabel(tz)}{tz === browserTz ? " — this device" : ""}</option>)}
             </select></label>
           <label className="space-y-1"><span className={labelCls}>If a slot conflicts</span>
             <select className={inputCls} value={bulkMode} onChange={(e) => setBulkMode(e.target.value as ConflictMode)}>
@@ -766,7 +801,7 @@ export function ScheduleApp() {
                 const conflicts = findConflicts(posts, { id: "", ...entry });
                 return (
                   <li key={i} className="flex flex-wrap gap-2">
-                    <span>{formatInTz(entry.scheduledAt, entry.timezone)} ({entry.timezone})</span>
+                    <span>{formatInTz(entry.scheduledAt, entry.timezone)} ({timezoneLabel(entry.timezone, new Date(entry.scheduledAt))})</span>
                     <span className="font-medium">{entry.projectTitle}</span>
                     <span className="text-muted-foreground">{PLATFORM_LABEL[entry.platform]}</span>
                     {conflicts.length > 0 && (
@@ -779,7 +814,7 @@ export function ScheduleApp() {
               })}
             </ul>
             <div className="flex gap-2">
-              <Button size="sm" disabled={readOnly} onClick={confirmBulk}>Confirm queue ({bulkPreview.length})</Button>
+              <Button size="sm" variant="secondary" disabled={readOnly} title={readOnly ? "Viewer access is read-only." : undefined} onClick={confirmBulk}>Confirm queue ({bulkPreview.length})</Button>
               <Button size="sm" variant="outline" onClick={() => setBulkPreview(null)}>Cancel</Button>
             </div>
           </div>
@@ -790,28 +825,28 @@ export function ScheduleApp() {
       <section className="mb-6 space-y-3 rounded-lg border border-border p-4">
         <h2 className="flex items-center gap-2 font-semibold"><YoutubeIcon className="h-5 w-5" /> YouTube direct upload (beta)</h2>
         {!yt ? (
-          <p className="text-sm text-muted-foreground">Checking configuration…</p>
+          <p className="text-sm text-muted-foreground">Checking YouTube upload…</p>
         ) : !yt.configured ? (
           <p className="text-sm text-muted-foreground">{yt.reason}</p>
         ) : !me?.user ? (
           <p className="text-sm text-muted-foreground">
-            <Link href="/login?next=/schedule" className="underline">Sign in</Link> to connect a YouTube channel.
+            <Link href="/login?next=/schedule" className="vb-link underline underline-offset-4">Sign in</Link> to connect a YouTube channel.
           </p>
         ) : !yt.connected ? (
           <div className="space-y-2 text-sm">
             <p className="text-muted-foreground">
-              Connect your channel to upload an exported MP4 from here, optionally with a scheduled
-              publish time. Heads-up: Google may restrict uploads from unverified API projects to
-              private videos and uploads use API quota — check your Google Cloud project setup.
+              Connect your channel to upload an exported MP4 from here,
+              optionally with a scheduled publish time. YouTube may keep a
+              scheduled upload private until its publish time — check
+              visibility in YouTube Studio after uploading.
             </p>
-            <Button asChild size="sm"><a href="/api/youtube/connect">Connect YouTube channel</a></Button>
+            <Button asChild size="sm" variant="outline"><a href="/api/youtube/connect">Connect YouTube channel</a></Button>
           </div>
         ) : (
           <div className="space-y-3 text-sm">
             <p className="text-muted-foreground">
               Connected{yt.channelTitle ? ` as ${yt.channelTitle}` : ""}. Uploads go to your channel;
-              scheduled publish keeps the video private until the planned time. Unverified Google
-              projects may be limited to private uploads — check at setup.
+              scheduled publish keeps the video private until the planned time.
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <label className="space-y-1"><span className={labelCls}>Queue entry</span>

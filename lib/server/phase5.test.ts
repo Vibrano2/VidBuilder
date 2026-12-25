@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { getPlans, planFeatureLines, resolveEntitlement } from "@/lib/billing/plans";
+import { formatNgn, formatStorage, formatUsd, getPlans, monthlyEquivalentMinor, planFeatureLines, resolveEntitlement } from "@/lib/billing/plans";
 import { getConfig } from "./config";
 import { MemoryStore } from "./memory-store";
 import {
@@ -618,5 +618,27 @@ describe("template plan gating", () => {
     expect(plans.free.quotas.templates).toEqual(["faceless-story"]);
     expect(planFeatureLines(plans.creator)).toContain(`All ${TEMPLATE_IDS.length} templates`);
     expect(planFeatureLines(plans.free).join(" ")).toContain("all templates on paid plans");
+  });
+
+  it("pricing display: GB storage, inheritance lines, rounded monthly equivalents, prices unchanged", () => {
+    const plans = getPlans({});
+    // Prices unchanged: Creator ₦4,900/$7, ₦49,000/$70; Pro ₦12,900/$15, ₦129,000/$150.
+    expect([plans.creator.priceNgnKobo, plans.creator.priceUsdCents,
+      plans.creator.annualPriceNgnKobo, plans.creator.annualPriceUsdCents])
+      .toEqual([490000, 700, 4900000, 7000]);
+    expect([plans.pro.priceNgnKobo, plans.pro.priceUsdCents,
+      plans.pro.annualPriceNgnKobo, plans.pro.annualPriceUsdCents])
+      .toEqual([1290000, 1500, 12900000, 15000]);
+    expect(formatStorage(plans.free.quotas.maxStorageBytes)).toBe("500 MB");
+    expect(formatStorage(plans.creator.quotas.maxStorageBytes)).toBe("5 GB");
+    expect(formatStorage(plans.pro.quotas.maxStorageBytes)).toBe("25 GB");
+    expect(planFeatureLines(plans.creator)[0]).toBe("Everything in Free, plus:");
+    expect(planFeatureLines(plans.creator).join(" ")).toContain("5 GB cloud media storage");
+    expect(planFeatureLines(plans.pro)[0]).toBe("Everything in Creator, plus:");
+    expect(planFeatureLines(plans.pro).join(" ")).toContain("25 GB cloud media storage");
+    expect(formatNgn(monthlyEquivalentMinor(plans.creator.annualPriceNgnKobo, "NGN"))).toBe("₦4,100");
+    expect(formatNgn(monthlyEquivalentMinor(plans.pro.annualPriceNgnKobo, "NGN"))).toBe("₦10,800");
+    expect(formatUsd(monthlyEquivalentMinor(plans.creator.annualPriceUsdCents, "USD"))).toBe("$5.80");
+    expect(formatUsd(monthlyEquivalentMinor(plans.pro.annualPriceUsdCents, "USD"))).toBe("$12.50");
   });
 });

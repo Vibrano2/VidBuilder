@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aspectRatioNoteForPlatform, bulkSchedule, canTransition, crc32, findConflicts, isOverdue, packZip,
-  planBulk, scheduleCsv, scheduleIcs, utcToZonedParts, validatePostInput,
+  planBulk, scheduleCsv, scheduleIcs, timezoneLabel, utcOffsetLabel, utcToZonedParts, validatePostInput,
   zonedTimeToUtc, type ScheduledPost,
 } from "./logic";
 
@@ -31,6 +31,17 @@ describe("timezone conversion", () => {
     expect(entries.map((e) => e.scheduledAt)).toEqual([
       "2026-03-28T18:00:00.000Z", "2026-03-29T17:00:00.000Z",
     ]);
+  });
+  it("labels UTC offsets, DST-aware (device timezone display)", () => {
+    const winter = new Date("2026-12-24T12:00:00Z");
+    const summer = new Date("2026-07-24T12:00:00Z");
+    expect(utcOffsetLabel("Europe/Berlin", winter)).toBe("UTC+01:00");
+    expect(utcOffsetLabel("Europe/Berlin", summer)).toBe("UTC+02:00");
+    expect(utcOffsetLabel("Africa/Lagos", winter)).toBe("UTC+01:00");
+    expect(utcOffsetLabel("UTC", winter)).toBe("UTC+00:00");
+    expect(utcOffsetLabel("Asia/Kolkata", winter)).toBe("UTC+05:30");
+    expect(utcOffsetLabel("America/New_York", winter)).toBe("UTC-05:00");
+    expect(timezoneLabel("Europe/Berlin", winter)).toBe("Europe/Berlin (UTC+01:00)");
   });
   it("round-trips UTC to zoned parts", () => {
     expect(utcToZonedParts("2026-12-24T18:00:00.000Z", "Europe/Berlin"))

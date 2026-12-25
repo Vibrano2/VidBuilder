@@ -7,7 +7,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchMe } from "@/components/auth/account-menu";
 import {
-  formatNgn, formatUsd, planFeatureLines, planPriceMinor,
+  formatNgn, formatUsd, monthlyEquivalentMinor, planFeatureLines, planPriceMinor,
   type BillingInterval, type PlanDef, type PlanId,
 } from "@/lib/billing/plans";
 
@@ -69,17 +69,19 @@ export function PricingClient({ data }: { data: PricingData }) {
   return (
     <div>
       {!data.paymentsOpen && (
-        <div className="vb-enter mx-auto mb-10 max-w-3xl rounded-lg border border-border bg-card px-5 py-4 text-center text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">Beta — payments opening soon.</span>{" "}
-          Prices below are final, but paid plans are not open on this
-          deployment yet, so nothing can be bought here today. The editor
-          is free to use locally with no account, and beta cloud accounts
-          are free. Team-workspace seats are open at the Creator level
-          during the beta, since there is no way to upgrade yet.
+        <div className="vb-enter mx-auto mb-10 max-w-3xl rounded-lg border border-border bg-card px-5 py-4 text-left text-sm leading-6 text-muted-foreground">
+          <span className="font-medium text-foreground">Beta — the editor is free now; paid plans are not open yet.</span>{" "}
+          Prices below are final, but nothing can be bought here today.
+          Use the free editor, or{" "}
+          <Link href="/#early-access" className="vb-link font-medium underline underline-offset-4">
+            join the early-access waitlist
+          </Link>{" "}
+          for cloud invites and paid-plan opening. Beta cloud accounts are
+          free, with Creator-level team seats while there is no way to upgrade.
         </div>
       )}
 
-      <div className="mb-4 flex justify-center gap-2" role="group" aria-label="Billing interval">
+      <div className="mb-4 flex flex-wrap justify-center gap-2" role="group" aria-label="Billing interval">
         {(["monthly", "annual"] as const).map((i) => (
           <Button
             key={i} size="sm"
@@ -101,7 +103,7 @@ export function PricingClient({ data }: { data: PricingData }) {
       </p>
 
       {data.paymentsOpen && both && (
-        <div className="mb-8 flex justify-center gap-2">
+        <div className="mb-8 flex flex-wrap justify-center gap-2">
           {(["NGN", "USD"] as const).map((c) => (
             <Button
               key={c} size="sm"
@@ -140,9 +142,9 @@ export function PricingClient({ data }: { data: PricingData }) {
             </p>
             {plan.id !== "free" && interval === "annual" && (
               <p className="mt-1 text-xs text-muted-foreground">
-                {(!data.paymentsOpen || currency === "NGN"
-                  ? formatNgn(Math.round(plan.annualPriceNgnKobo / 12))
-                  : formatUsd(Math.round(plan.annualPriceUsdCents / 12)))}
+                ≈ {(!data.paymentsOpen || currency === "NGN"
+                  ? formatNgn(monthlyEquivalentMinor(plan.annualPriceNgnKobo, "NGN"))
+                  : formatUsd(monthlyEquivalentMinor(plan.annualPriceUsdCents, "USD")))}
                 {" "}/ month equivalent, billed annually (2 months free)
               </p>
             )}
@@ -153,17 +155,21 @@ export function PricingClient({ data }: { data: PricingData }) {
               </p>
             )}
             <ul className="mt-6 flex-1 space-y-2 text-sm text-muted-foreground">
-              {planFeatureLines(plan).map((line) => (
-                <li key={line} className="flex gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <span>{line}</span>
-                </li>
-              ))}
+              {planFeatureLines(plan).map((line) =>
+                line.endsWith(", plus:") ? (
+                  <li key={line} className="font-medium text-foreground">{line}</li>
+                ) : (
+                  <li key={line} className="flex gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
+                    <span className="min-w-0">{line}</span>
+                  </li>
+                ),
+              )}
             </ul>
             <div className="mt-8">
               {plan.id === "free" ? (
-                <Button asChild className="w-full" variant="outline">
-                  <Link href="/editor">Open the free editor</Link>
+                <Button asChild className="w-full">
+                  <Link href="/editor">Try the free beta editor</Link>
                 </Button>
               ) : data.paymentsOpen && intervalAvailable ? (
                 <Button
@@ -178,12 +184,12 @@ export function PricingClient({ data }: { data: PricingData }) {
                       : `Sign in to subscribe`}
                 </Button>
               ) : data.paymentsOpen ? (
-                <Button className="w-full" variant="outline" disabled>
-                  Annual billing opening soon
+                <Button asChild className="w-full" variant="outline">
+                  <Link href="/#early-access">Join the annual waitlist</Link>
                 </Button>
               ) : (
-                <Button className="w-full" variant="outline" disabled>
-                  Payments opening soon
+                <Button asChild className="w-full" variant="outline">
+                  <Link href="/#early-access">Join the waitlist</Link>
                 </Button>
               )}
             </div>
@@ -191,33 +197,44 @@ export function PricingClient({ data }: { data: PricingData }) {
         ))}
       </div>
 
-      <div className="mx-auto mt-12 max-w-3xl space-y-3 text-sm leading-6 text-muted-foreground">
-        <p>
-          <span className="font-medium text-foreground">AI is bring-your-own-key on every plan.</span>{" "}
-          Script, voice, and caption-timing AI runs on your own OpenAI,
-          Gemini, or ElevenLabs key and is billed by that provider to you.
-          VidBuilder does not sell AI credits, on Free or paid plans.
-        </p>
-        <p>
-          Paid plans raise <em>cloud</em> limits (projects, storage, exports,
-          scheduling queue) and unlock bulk queueing, 1080-tier signed-in
-          export, and all templates. The local editor — projects in your
-          browser, no account — stays free and is not limited by plan quotas.
-        </p>
-        <p>
-          Checkout is hosted by {data.providers.stripe && !data.providers.paystack
-            ? "Stripe" : data.providers.paystack && !data.providers.stripe
-              ? "Paystack" : "Paystack (NGN) or Stripe (USD)"} — card details
-          never touch VidBuilder. Monthly plans renew monthly and annual
-          plans renew yearly at the annual price, until cancelled. Cancel
-          anytime from{" "}
-          <Link href="/billing" className="underline">Billing</Link>; paid time
-          is kept until the end of the paid period (the full year on annual),
-          and downgrading never deletes your projects or media. One paid
-          subscription per account — switch plan or interval from Billing
-          instead of subscribing twice.
-        </p>
-      </div>
+      <section aria-labelledby="pricing-faq" className="mx-auto mt-12 max-w-3xl text-left">
+        <h2 id="pricing-faq" className="font-heading text-2xl">Pricing questions</h2>
+        <div className="mt-4 space-y-5 text-sm leading-6 text-muted-foreground">
+          <div>
+            <h3 className="font-medium text-foreground">What is free today?</h3>
+            <p className="mt-1">
+              The local editor — projects in your browser, no account — is
+              free and not limited by plan quotas. Invite-only beta cloud
+              accounts are free too. Paid plans only raise{" "}
+              <em>cloud</em> limits (projects, storage, exports, queue) and
+              unlock bulk queueing, 1080-tier signed-in export and all templates.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-medium text-foreground">Is AI included in the price?</h3>
+            <p className="mt-1">
+              No — AI is bring-your-own-key on every plan. Script, voice and
+              caption-timing AI runs on your own OpenAI, Gemini or
+              ElevenLabs key, billed by that provider to you. VidBuilder
+              does not sell AI credits.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-medium text-foreground">How do paid plans work when they open?</h3>
+            <p className="mt-1">
+              Checkout is hosted by {data.providers.stripe && !data.providers.paystack
+                ? "Stripe" : data.providers.paystack && !data.providers.stripe
+                  ? "Paystack" : "Paystack (NGN) or Stripe (USD)"} — card
+              details never touch VidBuilder. Plans renew monthly or yearly
+              until cancelled; cancel anytime from{" "}
+              <Link href="/billing" className="vb-link underline underline-offset-4">Billing</Link>,
+              keep paid time to the end of the period, and downgrading never
+              deletes your projects or media. One paid subscription per
+              account — switch plan or interval from Billing.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

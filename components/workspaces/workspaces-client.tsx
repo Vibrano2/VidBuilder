@@ -143,7 +143,7 @@ export function WorkspacesClient() {
       return;
     }
     if (!me?.storageConfigured) {
-      setNotice("Cloud media storage is not configured on this deployment, so a shared logo cannot be uploaded yet. Colours and defaults below still work.");
+      setNotice("Cloud media storage is not available yet, so a shared logo cannot be uploaded. Colours and defaults below still work.");
       return;
     }
     const presign = await api("/api/media/presign", {
@@ -170,15 +170,15 @@ export function WorkspacesClient() {
   if (!me?.cloudConfigured) {
     return (
       <p className="text-muted-foreground">
-        Team workspaces need cloud accounts, which are not configured on this
-        deployment yet. The local editor keeps working without an account.
+        Team workspaces need an invite-only cloud account, which is not
+        available right now. The free beta editor keeps working without an account.
       </p>
     );
   }
   if (!me.user) {
     return (
       <p className="text-muted-foreground">
-        <Link href="/login?next=/workspaces" className="underline">Sign in</Link>{" "}
+        <Link href="/login?next=/workspaces" className="vb-link underline underline-offset-4">Sign in</Link>{" "}
         to create or join a team workspace. If you were invited, open your
         invite link after signing in with the invited email address.
       </p>
@@ -272,7 +272,7 @@ export function WorkspacesClient() {
                           <option value="viewer">viewer</option>
                         </select>
                         <button
-                          className="underline" disabled={busy}
+                          className="vb-link underline underline-offset-4" disabled={busy}
                           onClick={() => {
                             if (!window.confirm(`Make ${m.email} the owner of "${ws.name}"? You stay on as an editor, and their plan will govern seats and quotas.`)) return;
                             void act(async () => {
@@ -288,7 +288,7 @@ export function WorkspacesClient() {
                           Make owner
                         </button>
                         <button
-                          className="underline" disabled={busy}
+                          className="vb-link underline underline-offset-4" disabled={busy}
                           onClick={() => {
                             if (!window.confirm(`Remove ${m.email} from "${ws.name}"? They immediately lose access to its shared projects, media and schedule. Their personal data is untouched.`)) return;
                             void act(async () => {
@@ -307,7 +307,7 @@ export function WorkspacesClient() {
                 ))}
                 {ws.role !== "owner" && (
                   <button
-                    className="text-sm underline" disabled={busy}
+                    className="vb-link text-sm underline underline-offset-4" disabled={busy}
                     onClick={() => {
                       if (!window.confirm(`Leave "${ws.name}"? You will lose access to its shared projects, media and schedule.`)) return;
                       void act(async () => {
@@ -349,7 +349,7 @@ export function WorkspacesClient() {
                   <p className="text-xs text-muted-foreground">
                     {me.emailConfigured
                       ? "The invite is emailed and the link is also shown here to copy."
-                      : "Email is not configured on this deployment, so invites are not emailed — copy the link shown here and share it yourself."}{" "}
+                      : "Invite email is not available right now, so invites are not emailed — copy the link shown here and share it yourself."}{" "}
                     Links expire, work once, and only for the invited email address.
                   </p>
                   {lastInvite && (
@@ -357,7 +357,7 @@ export function WorkspacesClient() {
                       <p className="break-all">
                         Invite link: <span className="font-mono text-xs">{lastInvite.acceptUrl}</span>{" "}
                         <button
-                          className="underline"
+                          className="vb-link underline underline-offset-4"
                           onClick={() => {
                             void navigator.clipboard?.writeText(lastInvite.acceptUrl)
                               .then(() => setNotice("Invite link copied."))
@@ -382,7 +382,7 @@ export function WorkspacesClient() {
                             expires {new Date(i.expiresAt).toLocaleDateString()}
                           </span>
                           <button
-                            className="underline" disabled={busy}
+                            className="vb-link underline underline-offset-4" disabled={busy}
                             onClick={() => act(async () => {
                               const r = await api(`/api/workspaces/${ws.id}/invites/${i.id}`, { method: "DELETE" });
                               setNotice(r.ok ? `Invite for ${i.email} revoked.` : (r.data.error ?? "Revoke failed."));
@@ -481,7 +481,7 @@ export function WorkspacesClient() {
                       </label>
                       {ws.brandKit.logo && (
                         <button
-                          className="text-sm underline" disabled={busy}
+                          className="vb-link text-sm underline underline-offset-4" disabled={busy}
                           onClick={() => act(async () => {
                             const r = await api(`/api/workspaces/${ws.id}`, {
                               method: "PATCH", body: JSON.stringify({ brand: { logoAssetId: null } }),
@@ -496,7 +496,7 @@ export function WorkspacesClient() {
                     </div>
                     {!me.storageConfigured && (
                       <p className="text-xs text-muted-foreground">
-                        Cloud media storage is not configured, so a shared logo
+                        Cloud media storage is not available yet, so a shared logo
                         cannot be uploaded yet — colours and defaults still work.
                       </p>
                     )}

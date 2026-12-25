@@ -790,19 +790,35 @@ export function EditorApp() {
     <div className="mx-auto w-full max-w-6xl px-4 py-6">
       <audio ref={voiceRef} className="hidden" />
       <audio ref={musicRef} className="hidden" />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Clapperboard className="h-6 w-6" />
-        <h1 className="text-xl font-bold">VidBuilder Editor <span className="text-sm font-medium text-muted-foreground">{me?.user ? `signed in as ${me.user.email}` : "local beta — projects save in this browser only"}</span></h1>
-        <span className="ml-auto flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setOnboardingSignal((n) => n + 1)}>
+      <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">
+        <Clapperboard className="h-5 w-5 shrink-0 text-[#38BDF8] sm:h-6 sm:w-6" />
+        <h1 className="min-w-0 text-lg font-bold sm:text-xl">VidBuilder Editor{" "}
+          <span className="block break-all text-xs font-medium text-muted-foreground sm:inline sm:text-sm">
+            {me?.user ? `signed in as ${me.user.email}` : "free local beta"}
+          </span>
+        </h1>
+        <span className="ml-auto flex flex-wrap justify-end gap-1.5 sm:gap-2">
+          <Button size="sm" variant="outline" className="px-2 text-[13px] sm:px-3 sm:text-sm"
+            onClick={() => setOnboardingSignal((n) => n + 1)}>
             <GraduationCap className="mr-1 h-4 w-4" /> Guide
           </Button>
-          <Button asChild size="sm" variant="outline">
+          <Button asChild size="sm" variant="outline" className="px-2 text-[13px] sm:px-3 sm:text-sm">
             <Link href="/schedule">Schedule{dueCount ? ` (${dueCount} due)` : ""}</Link>
           </Button>
-          <Button size="sm" onClick={createProject}><Plus className="mr-1 h-4 w-4" /> New project</Button>
+          <Button size="sm" className="px-2 text-[13px] sm:px-3 sm:text-sm" onClick={createProject}>
+            <Plus className="mr-1 h-4 w-4" /> New project
+          </Button>
         </span>
       </div>
+
+      {/* Persistent local-storage + backup notice (never dismissible). */}
+      <p role="note" className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-sm leading-6 text-muted-foreground">
+        <strong className="text-foreground">Saved on this device:</strong>{" "}
+        local projects and media live in this browser unless you save them
+        to the cloud. Clearing site data, switching browsers or losing the
+        device can delete them — export finished MP4s and keep a backup copy
+        somewhere safe.
+      </p>
 
       {notice && (
         <div className="vb-toast mb-4 flex items-start justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
@@ -824,11 +840,11 @@ export function EditorApp() {
       {/* Account / cloud */}
       <div className="mb-4 rounded-lg border border-border p-3 text-sm">
         {!me?.cloudConfigured ? (
-          <span className="text-muted-foreground">Local mode: projects and media save in this browser only. Cloud accounts are not configured on this deployment yet.</span>
+          <span className="text-muted-foreground">Local mode: projects and media save in this browser only. Cloud sign-in is not available right now.</span>
         ) : !me.user ? (
           <span className="text-muted-foreground">
             Local mode: projects save in this browser.{" "}
-            <Link href="/login?next=/editor" className="underline">Sign in</Link> to sync projects to the cloud
+            <Link href="/login?next=/editor" className="vb-link underline underline-offset-4">Sign in</Link> to sync projects to the cloud
             {me.inviteOnly ? " (invite-only beta)" : ""}.
           </span>
         ) : (
@@ -857,9 +873,9 @@ export function EditorApp() {
                   {usage.planName} plan
                 </span>
               )}
-              <Link href="/billing" className="text-xs underline">Billing</Link>
+              <Link href="/billing" className="vb-link text-xs underline underline-offset-4">Billing</Link>
               {usage?.planName === "Free" && me.billingConfigured && (
-                <Link href="/pricing" className="text-xs underline">Upgrade</Link>
+                <Link href="/pricing" className="vb-link text-xs underline underline-offset-4">Upgrade</Link>
               )}
               {activeWorkspace ? (
                 <span className="text-muted-foreground">
@@ -893,7 +909,7 @@ export function EditorApp() {
               ))}
             </div>
             {!me.storageConfigured && (
-              <p className="text-muted-foreground">Cloud media storage is not configured — project data syncs, but media files stay in this browser.</p>
+              <p className="text-muted-foreground">Cloud media storage is not available yet — project data syncs, but media files stay in this browser.</p>
             )}
           </div>
         )}
@@ -902,12 +918,7 @@ export function EditorApp() {
       {/* Project list */}
       <div className="mb-6 flex gap-2 overflow-x-auto pb-1">
         {projects.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No projects yet — create your first short, or{" "}
-            <button className="underline" onClick={() => setOnboardingSignal((n) => n + 1)}>
-              start with the guided sample
-            </button>.
-          </p>
+          <p className="text-sm text-muted-foreground">No projects yet.</p>
         )}
         {projects.map((p) => (
           <div key={p.id} className={`flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 ${project?.id === p.id ? "border-primary" : "border-border"}`}>
@@ -921,19 +932,30 @@ export function EditorApp() {
       </div>
 
       {!project ? (
-        <div className="vb-panel space-y-3 rounded-lg border border-dashed border-border p-10 text-center text-muted-foreground">
-          <p>Create a project to start building a short. Everything stays on this device — no account needed.</p>
-          <p>
-            New here?{" "}
-            <button className="underline" onClick={() => setOnboardingSignal((n) => n + 1)}>
-              Follow the 3-step guide with a sample project
-            </button>{" "}
-            to your first export.
+        <div className="vb-panel space-y-4 rounded-lg border border-dashed border-border p-6 text-left text-muted-foreground sm:p-10">
+          <div className="max-w-xl space-y-2">
+            <h2 className="text-lg font-semibold text-foreground">Start your first short</h2>
+            <p className="leading-6">
+              Everything stays on this device — no account needed. Pick one
+              of these two ways to begin:
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={() => setOnboardingSignal((n) => n + 1)}>
+              <GraduationCap className="mr-1 h-4 w-4" /> Guided sample project
+            </Button>
+            <Button variant="outline" onClick={createProject}>
+              <Plus className="mr-1 h-4 w-4" /> New blank project
+            </Button>
+          </div>
+          <p className="text-sm leading-6">
+            The guided sample is fully editable and takes you to a first
+            export in 3 steps. A blank project starts empty, for your own script.
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="space-y-6">
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-6">
             {/* Script */}
             <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
               <div>
@@ -1003,7 +1025,7 @@ export function EditorApp() {
                     <span className="text-muted-foreground">
                       {project.music ? project.music.name : `${MUSIC_TRACKS[project.libraryMusicId!].name} (built-in)`}
                     </span>
-                    <button className="underline" onClick={removeMusic}>remove</button>
+                    <button className="vb-link underline underline-offset-4" onClick={removeMusic}>remove</button>
                   </>
                 )}
               </div>
@@ -1124,8 +1146,8 @@ export function EditorApp() {
               {/* Stock search for selected scene */}
               <div className="space-y-2 border-t border-border pt-3">
                 <p className="text-sm font-medium">Stock for scene {Math.min(selectedScene + 1, Math.max(1, project.scenes.length))} <span className="font-normal text-muted-foreground">(Pexels, free to use)</span></p>
-                <div className="flex gap-2">
-                  <input className={inputCls} placeholder="Search stock, e.g. ocean waves" value={stockQuery}
+                <div className="flex flex-wrap gap-2">
+                  <input className={`${inputCls} min-w-0 flex-1 basis-40`} placeholder="Search stock, e.g. ocean waves" value={stockQuery}
                     onChange={(e) => setStockQuery(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && searchStock()} />
                   <select className="rounded-md border border-border bg-background px-2 text-sm" value={stockKind}
@@ -1133,7 +1155,7 @@ export function EditorApp() {
                     <option value="video">Video</option>
                     <option value="photo">Photo</option>
                   </select>
-                  <Button size="sm" onClick={() => searchStock()} disabled={stockBusy || project.scenes.length === 0}>
+                  <Button size="sm" onClick={() => searchStock()} disabled={stockBusy || project.scenes.length === 0} title={project.scenes.length === 0 ? "Add a scene first, then search stock for it." : undefined}>
                     <Search className="mr-1 h-4 w-4" /> {stockBusy ? "Searching…" : "Search"}
                   </Button>
                 </div>
@@ -1181,17 +1203,20 @@ export function EditorApp() {
           </div>
 
           {/* Preview + settings + export */}
-          <div className="space-y-4">
-            <div className="overflow-hidden rounded-lg border border-border bg-black">
+          <div className="min-w-0 space-y-4">
+            <div className="overflow-hidden rounded-lg border border-border bg-[#111111]">
               <canvas ref={canvasRef} width={preview.width} height={preview.height}
                 className="w-full" style={{ aspectRatio: `${preview.width} / ${preview.height}` }} />
             </div>
             <div className="flex items-center gap-2">
-              <Button size="sm" onClick={togglePlay} disabled={duration === 0}>
+              <Button size="sm" onClick={togglePlay} disabled={duration === 0}
+                aria-label={playing ? "Pause preview" : "Play preview"}
+                title={duration === 0 ? "Add a scene to preview your video." : undefined}>
                 {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </Button>
               <input type="range" min={0} max={Math.max(duration, 0.01)} step={0.05} value={Math.min(time, duration)}
-                className="flex-1"
+                className="min-w-0 flex-1"
+                aria-label="Preview position"
                 onChange={(e) => {
                   const t = Number(e.target.value);
                   setTime(t);
@@ -1200,7 +1225,8 @@ export function EditorApp() {
                 }}
                 onPointerUp={() => { if (playing) startPreviewSynth(timeRef.current); }}
                 onKeyUp={() => { if (playing) startPreviewSynth(timeRef.current); }} />
-              <span className="text-xs text-muted-foreground">{formatTime(time)} / {formatTime(duration)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{formatTime(time)} / {formatTime(duration)}</span>
+              {duration === 0 && <span className="text-xs text-muted-foreground">Add a scene to preview.</span>}
             </div>
 
             <section className="vb-panel space-y-3 rounded-lg border border-border p-4">
@@ -1230,7 +1256,7 @@ export function EditorApp() {
                 {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
                   const locked = Boolean(me?.user && usage?.templates && !usage.templates.includes(id));
                   return (
-                  <button key={id} disabled={locked}
+                  <button key={id} disabled={locked} title={locked ? "This template is on Creator/Pro for signed-in users." : undefined}
                     className={`rounded-md border p-3 text-left ${project.settings.template === id ? "border-primary" : "border-border"} ${locked ? "opacity-60" : ""}`}
                     onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, template: id, captionPosition: TEMPLATES[id].captionPosition, captionStyle: TEMPLATES[id].captionStyle } }))}>
                     <span className="font-medium" style={{ color: TEMPLATES[id].accent }}>{TEMPLATES[id].name}</span>
@@ -1242,7 +1268,7 @@ export function EditorApp() {
                 {me?.user && usage?.templates && usage.templates.length < Object.keys(TEMPLATES).length && (
                   <p className="text-xs text-muted-foreground">
                     More templates are on Creator/Pro for signed-in users —{" "}
-                    <Link href="/pricing" className="underline">see Pricing</Link>.
+                    <Link href="/pricing" className="vb-link underline underline-offset-4">see Pricing</Link>.
                     Local mode (signed out) keeps all templates.
                   </p>
                 )}
@@ -1279,7 +1305,7 @@ export function EditorApp() {
                       : "Template accent"}
                   </span>
                   {project.settings.accentColor && (
-                    <button className="underline"
+                    <button className="vb-link underline underline-offset-4"
                       onClick={() => patch((p) => ({ ...p, settings: { ...p.settings, accentColor: undefined } }))}>
                       use template accent
                     </button>
@@ -1318,7 +1344,7 @@ export function EditorApp() {
                 {project.watermark && (
                   <>
                     <span className="max-w-40 truncate text-muted-foreground">{project.watermark.name}</span>
-                    <button className="underline" onClick={() => patch((p) => ({ ...p, watermark: undefined }))}>remove</button>
+                    <button className="vb-link underline underline-offset-4" onClick={() => patch((p) => ({ ...p, watermark: undefined }))}>remove</button>
                   </>
                 )}
               </div>
@@ -1360,7 +1386,7 @@ export function EditorApp() {
               {me?.user && usage?.export1080 === false && (
                 <p className="text-xs text-muted-foreground">
                   The 1080 tier ({exportSize(aspectRatio, "1080").label}) is a Creator/Pro feature signed in —{" "}
-                  <Link href="/pricing" className="underline">see Pricing</Link>.
+                  <Link href="/pricing" className="vb-link underline underline-offset-4">see Pricing</Link>.
                   Local mode (signed out) is unaffected.
                 </p>
               )}
@@ -1375,6 +1401,7 @@ export function EditorApp() {
                 </>
               ) : (
                 <Button className="w-full" disabled={!support.video || project.scenes.length === 0 || duration > 90}
+                  title={!support.video ? support.reason : project.scenes.length === 0 ? "Add at least one scene to export." : duration > 90 ? "Exports are capped at 90 seconds — shorten scenes to export." : undefined}
                   onClick={() => runExport(true)}>
                   <Download className="mr-1 h-4 w-4" /> Export MP4{project.voiceover || project.music || project.libraryMusicId || project.scenes.some((sc) => sc.sfx) ? " with audio" : ""}
                 </Button>
@@ -1383,7 +1410,7 @@ export function EditorApp() {
                 <p className="text-sm text-destructive">
                   {exportError}{" "}
                   {/limit|Creator\/Pro/.test(exportError) && (
-                    <Link href="/pricing" className="underline">See Pricing</Link>
+                    <Link href="/pricing" className="vb-link underline underline-offset-4">See Pricing</Link>
                   )}
                 </p>
               )}
@@ -1401,7 +1428,10 @@ export function EditorApp() {
                   or upload it now — VidBuilder does not post it for you.
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">Rendering happens on your device — nothing is uploaded. Longer/full-quality exports take a while on phones.</p>
+              {project.scenes.length === 0 && (
+                <p className="text-xs text-muted-foreground">Export is turned off until you add at least one scene.</p>
+              )}
+              <p className="text-xs leading-5 text-muted-foreground">Rendering happens on your device — nothing is uploaded. Longer/full-quality exports take a while on phones. Keep the exported MP4 as your backup.</p>
             </section>
           </div>
         </div>
@@ -1430,7 +1460,7 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
     <div className={`vb-panel space-y-2 rounded-md border p-3 ${selected ? "border-primary" : "border-border"}`} style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }} onClick={onSelect}>
       <div className="flex items-center gap-2 text-sm">
         <span className="font-semibold">#{index + 1}</span>
-        <span className="text-muted-foreground">{scene.media ? `${scene.media.kind}: ${scene.media.name}` : "no visual yet"}</span>
+        <span className="min-w-0 break-all text-muted-foreground">{scene.media ? `${scene.media.kind}: ${scene.media.name}` : "no visual yet"}</span>
         <span className="ml-auto flex gap-1">
           <button aria-label="Move up" onClick={(e) => { e.stopPropagation(); onMove(-1); }}>↑</button>
           <button aria-label="Move down" onClick={(e) => { e.stopPropagation(); onMove(1); }}>↓</button>
@@ -1452,7 +1482,7 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
             onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])} />
         </label>
         {scene.media && (
-          <button className="underline" onClick={() => onChange({ ...scene, media: undefined })}>remove visual</button>
+          <button className="vb-link underline underline-offset-4" onClick={() => onChange({ ...scene, media: undefined })}>remove visual</button>
         )}
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={scene.kenBurns} onChange={(e) => onChange({ ...scene, kenBurns: e.target.checked })} />
@@ -1478,7 +1508,7 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
             ))}
           </select>
           {scene.sfx && (
-            <button type="button" className="underline" onClick={() => onPreviewSfx(scene.sfx!)}>
+            <button type="button" className="vb-link underline underline-offset-4" onClick={() => onPreviewSfx(scene.sfx!)}>
               {auditionSfxId === scene.sfx ? "stop" : "preview"}
             </button>
           )}
@@ -1498,7 +1528,7 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <input
-          className="min-w-48 flex-1 rounded-md border border-border bg-background px-2 py-1"
+          className="min-w-0 flex-1 basis-full rounded-md border border-border bg-background px-2 py-1 sm:basis-48"
           placeholder="Title / lower-third text (optional)"
           maxLength={120}
           value={overlay.text}
@@ -1519,7 +1549,7 @@ function SceneRow({ scene, index, selected, onSelect, onChange, onDelete, onMove
           <option value="minimal">Minimal</option>
         </select>
         {scene.overlay?.text && (
-          <button className="underline" onClick={() => onChange({ ...scene, overlay: undefined })}>clear overlay</button>
+          <button className="vb-link underline underline-offset-4" onClick={() => onChange({ ...scene, overlay: undefined })}>clear overlay</button>
         )}
       </div>
     </div>

@@ -1,101 +1,87 @@
-import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { ArrowRight, Sparkles } from "lucide-react"
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { ArrowRight } from "lucide-react";
 
 export function Hero() {
-    return (
-        <section className="space-y-6 pb-8 pt-6 md:pb-12 md:pt-10 lg:py-32">
-            <div className="container flex max-w-[64rem] flex-col items-center gap-4 text-center">
-                <Link
-                    href="#early-access"
-                    className="vb-enter rounded-2xl bg-muted px-4 py-1.5 text-sm font-medium"
-                >
-                    In development — early access coming soon
-                </Link>
-                <h1 className="vb-enter vb-enter-1 font-heading text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-bold tracking-tight">
-                    Create viral shorts with AI, <span className="text-primary">from a single idea</span>
-                </h1>
-                <p className="vb-enter vb-enter-2 max-w-[42rem] leading-normal text-muted-foreground sm:text-xl sm:leading-8">
-                    VidBuilder is being built to turn a topic into a ready-to-post short video —
-                    script, voiceover, visuals, and scheduling for YouTube, TikTok, and Instagram.
-                    It is not open yet; early access is coming soon.
+  return (
+    <section className="pb-10 pt-8 md:pb-14 md:pt-14">
+      <div className="container flex max-w-[64rem] flex-col items-center gap-4 text-center">
+        <Link href="/editor"
+          className="vb-enter rounded-full border border-border bg-card px-4 py-1.5 text-sm font-medium text-[#A5E3FF]">
+          Free beta editor is live — no account needed
+        </Link>
+        <h1 className="vb-enter vb-enter-1 font-heading text-3xl font-bold tracking-tight sm:text-5xl md:text-6xl">
+          Create viral shorts with AI,{" "}
+          <span className="text-[#7ED3F7]">from a single idea</span>
+        </h1>
+        <p className="vb-enter vb-enter-2 max-w-[42rem] leading-normal text-muted-foreground sm:text-xl sm:leading-8">
+          Turn a script, your voiceover and visuals into a captioned MP4
+          for YouTube, TikTok and Instagram — right in your browser.
+        </p>
+        <div className="vb-enter vb-enter-3 flex flex-wrap justify-center gap-3">
+          <Button asChild size="lg" className="h-11 px-6 sm:px-8">
+            <Link href="/editor?onboarding=1">
+              Try the free beta editor <ArrowRight className="ml-2 h-4 w-4" />
+            </Link>
+          </Button>
+          <Button asChild size="lg" variant="outline" className="h-11 px-6 sm:px-8">
+            <Link href="#early-access">Join early access</Link>
+          </Button>
+        </div>
+        <p className="vb-enter vb-enter-3 text-sm text-muted-foreground">
+          Free to start locally. Cloud sync is invite-only during the beta.
+        </p>
+      </div>
+
+      {/* Small, honest preview built from the live editor's own labels and
+          layout (script / scenes / 9:16 preview / export) — not a
+          concept dashboard and not a playable video. */}
+      <div className="vb-enter vb-enter-4 container mt-10 max-w-4xl">
+        <p className="mb-3 text-left text-xs font-medium uppercase tracking-widest text-muted-foreground">
+          Beta editor preview — illustrative layout of the live editor
+        </p>
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+          <div className="flex h-10 items-center gap-2 border-b border-border bg-muted/40 px-4">
+            <span className="vb-logo-gradient h-3 w-3 rounded-full" aria-hidden="true" />
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              VidBuilder Editor — local beta, projects save in this browser
+            </span>
+            <span className="ml-auto shrink-0 rounded-md bg-[#7ED3F7] px-2.5 py-1 text-xs font-medium text-[#04263B]">
+              Export MP4
+            </span>
+          </div>
+          <div className="grid gap-4 bg-background p-4 sm:grid-cols-[minmax(0,1fr)_150px] sm:p-5">
+            <div className="min-w-0 space-y-3">
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Script</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Each sentence becomes a scene. Around 70–90 words makes a
+                  30–40 second short.
                 </p>
-                <div className="vb-enter vb-enter-3 flex flex-wrap justify-center gap-4">
-                    <Button asChild size="lg" className="h-11 px-8">
-                        <Link href="#early-access">
-                            Get early-access updates <ArrowRight className="ml-2 h-4 w-4" />
-                        </Link>
-                    </Button>
-                    <Button asChild size="lg" variant="outline" className="h-11 px-8">
-                        <Link href="#features">See what&apos;s planned</Link>
-                    </Button>
-                </div>
+              </div>
+              <div className="space-y-2" aria-hidden="true">
+                <div className="rounded-md border border-[#38BDF8]/50 bg-[#38BDF8]/15 px-3 py-2 text-xs">#1 Scene — caption text</div>
+                <div className="w-[85%] rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">#2 Scene — voiceover</div>
+                <div className="w-[92%] rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">#3 Scene — visuals &amp; captions</div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Templates, caption styles, built-in music and transitions —
+                rendered on your device.
+              </p>
             </div>
-
-            {/* Concept preview of the planned dashboard — not the live product */}
-            <div className="vb-enter vb-enter-4 container max-w-6xl mt-16 px-4">
-                <p className="mb-3 text-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                    Concept preview — the product is still in development
+            <div className="mx-auto w-[150px] shrink-0">
+              {/* Neutral dark preview frame, as in the editor. Static:
+                  deliberately no play button. */}
+              <div className="flex aspect-[9/16] flex-col justify-end rounded-lg border border-border bg-[#111111] p-3">
+                <p className="text-center text-xs font-medium leading-5 text-white">
+                  Your caption appears here
                 </p>
-                <div className="rounded-xl border border-border bg-card shadow-2xl relative overflow-hidden">
-                    <div className="h-10 border-b border-border bg-muted/30 flex items-center px-4 space-x-2">
-                        <div className="w-3 h-3 rounded-full bg-red-500/20 md:bg-red-500"></div>
-                        <div className="w-3 h-3 rounded-full bg-yellow-500/20 md:bg-yellow-500"></div>
-                        <div className="w-3 h-3 rounded-full bg-green-500/20 md:bg-green-500"></div>
-                        <span className="pl-3 text-xs text-muted-foreground">VidBuilder dashboard — concept</span>
-                    </div>
-
-                    <div className="grid grid-cols-12 h-[500px] md:h-[600px] bg-background">
-                        {/* Sidebar */}
-                        <div className="hidden md:flex col-span-2 border-r border-border flex-col p-4 gap-4">
-                            <div className="text-sm font-bold">VidBuilder</div>
-                            <div className="space-y-3 mt-8 text-sm text-muted-foreground">
-                                <div>Create</div>
-                                <div className="text-muted-foreground/60">Library</div>
-                                <div className="text-muted-foreground/60">Schedule</div>
-                                <div className="text-muted-foreground/60">Channels</div>
-                            </div>
-                        </div>
-
-                        {/* Main Content */}
-                        <div className="col-span-12 md:col-span-7 p-6 flex flex-col gap-6">
-                            <div className="space-y-2">
-                                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                                    <Sparkles className="w-4 h-4 text-primary" />
-                                    AI Script Generator (planned)
-                                </div>
-                                <div className="h-24 w-full border border-border rounded-lg p-4 bg-muted/10 relative">
-                                    <span className="text-muted-foreground/50">Describe your video topic...</span>
-                                    <div className="absolute bottom-4 right-4 h-8 px-3 flex items-center bg-primary/20 rounded-md text-xs text-muted-foreground">
-                                        Generate
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Planned timeline */}
-                            <div className="flex-1 border border-border rounded-lg bg-muted/10 p-4 relative overflow-hidden flex flex-col">
-                                <div className="text-sm text-muted-foreground mb-4">Planned editing timeline</div>
-                                <div className="mt-auto space-y-2">
-                                    <div className="h-12 w-full bg-blue-500/20 rounded-md border border-blue-500/30 flex items-center px-3 text-xs text-muted-foreground">Script</div>
-                                    <div className="h-12 w-[80%] bg-purple-500/20 rounded-md border border-purple-500/30 flex items-center px-3 text-xs text-muted-foreground">Voiceover</div>
-                                    <div className="h-12 w-[90%] bg-orange-500/20 rounded-md border border-orange-500/30 flex items-center px-3 text-xs text-muted-foreground">Visuals &amp; captions</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Preview */}
-                        <div className="hidden md:flex col-span-3 border-l border-border flex-col p-4 gap-4 bg-muted/5">
-                            <div className="aspect-[9/16] bg-black rounded-lg border border-border relative overflow-hidden shadow-inner">
-                                <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-xs text-center px-4">
-                                    9:16 mobile preview (concept)
-                                </div>
-                                <div className="absolute bottom-8 left-4 right-4 h-4 bg-white/20 rounded"></div>
-                                <div className="absolute bottom-14 left-4 h-8 w-8 rounded-full bg-white/20"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <p className="mt-2 text-center text-[11px] text-white/60">9:16 preview</p>
+              </div>
             </div>
-        </section>
-    )
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }

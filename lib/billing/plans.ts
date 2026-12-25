@@ -198,6 +198,27 @@ export const formatNgn = (kobo: number) =>
 export const formatUsd = (cents: number) =>
   `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
+/** Cloud storage in friendly units: 500 MB stays MB; 5,120 MB shows as
+ * 5 GB and 25,600 MB as 25 GB (never a four/five-digit MB figure). */
+export function formatStorage(bytes: number): string {
+  const mb = bytes / MB;
+  if (mb >= 1024) {
+    const gb = mb / 1024;
+    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+  }
+  return `${Math.round(mb).toLocaleString()} MB`;
+}
+
+/** Rounded monthly equivalent of an annual price, in minor units, for
+ * display only (the annual price itself is unchanged): NGN to the
+ * nearest ₦100 (₦49,000/yr -> about ₦4,100/mo), USD to the nearest
+ * 10c ($70/yr -> about $5.80/mo). */
+export function monthlyEquivalentMinor(annualMinor: number, currency: "NGN" | "USD"): number {
+  const monthly = annualMinor / 12;
+  const step = currency === "NGN" ? 100 * 100 : 10;
+  return Math.round(monthly / step) * step;
+}
+
 // ---- entitlement resolution ----
 
 export type SubscriptionStatus =
@@ -316,16 +337,20 @@ export function hasLivePaidSubscription(ent: Entitlement): boolean {
 
 export function planFeatureLines(plan: PlanDef): string[] {
   const q = plan.quotas;
-  const lines = [
+  const lines: string[] = [];
+  // Paid tiers lead with what they inherit, then the raised limits.
+  if (plan.id === "creator") lines.push("Everything in Free, plus:");
+  if (plan.id === "pro") lines.push("Everything in Creator, plus:");
+  lines.push(
     `${q.maxProjects} cloud projects`,
     `${q.maxExportsPerDay} exports/day (signed in)`,
-    `${Math.round(q.maxStorageBytes / MB).toLocaleString()} MB cloud media storage`,
+    `${formatStorage(q.maxStorageBytes)} cloud media storage`,
     `${q.maxScheduledPosts} scheduled posts in the planner queue`,
     q.bulkQueue ? "Bulk one-per-day scheduling queue" : "One-by-one scheduling (bulk queue on paid plans)",
     q.export1080 ? "1080-tier full-quality export (all aspect ratios)" : "720-tier export signed in (1080 tier on paid plans; local mode unaffected)",
     q.templates.length >= ALL_TEMPLATES.length ? `All ${ALL_TEMPLATES.length} templates` : "Faceless Story template signed in (all templates on paid plans; local mode unaffected)",
     q.maxWorkspaceSeats > 1 ? `Team workspace with up to ${q.maxWorkspaceSeats} seats (owner included)` : "Personal workspace only (team seats on Creator/Pro)",
     "AI assist with your own API key (all plans — no AI credits sold)",
-  ];
+  );
   return lines;
 }

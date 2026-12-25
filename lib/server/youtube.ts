@@ -20,7 +20,7 @@ export function youtubeStatus(config: ServerConfig) {
     configured: youtubeConfigured(config),
     reason: youtubeConfigured(config)
       ? null
-      : "YouTube upload is not configured on this deployment (needs Google OAuth client, redirect URI, token encryption key, and the cloud database). Scheduling planner, packs, and WoopSocial handoff work without it.",
+      : "YouTube direct upload is not available yet. You can still plan posts here, download a posting pack, and upload to YouTube yourself.",
   };
 }
 

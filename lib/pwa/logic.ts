@@ -18,9 +18,9 @@ export const STATIC_CACHE = `${CACHE_PREFIX}static-${SW_VERSION}`;
 export const PAGES_CACHE = `${CACHE_PREFIX}pages-${SW_VERSION}`;
 export const CURRENT_CACHES = [SHELL_CACHE, STATIC_CACHE, PAGES_CACHE];
 
-/** Brand colours: dark background is oklch(0.1 0 0) in app/globals.css. */
-export const THEME_COLOR = "#0a0a0a";
-export const BACKGROUND_COLOR = "#0a0a0a";
+/** Brand colours: dark navy surface #071826 in app/globals.css. */
+export const THEME_COLOR = "#071826";
+export const BACKGROUND_COLOR = "#071826";
 
 export const APP_NAME = "VidBuilder";
 export const APP_SHORT_NAME = "VidBuilder";

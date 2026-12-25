@@ -21,11 +21,11 @@ export default function PricingPage() {
       <SiteHeader />
       <main className="flex-1">
         <div className="container max-w-6xl py-16 md:py-24">
-          <h1 className="text-center font-heading text-4xl md:text-5xl">Pricing</h1>
-          <p className="mx-auto mt-4 max-w-2xl text-center leading-normal text-muted-foreground sm:text-lg">
-            Start free in your browser. Paid plans raise cloud limits for
-            creators posting every day — monthly, or annual with two
-            months free.
+          <h1 className="font-heading text-4xl md:text-5xl">Pricing</h1>
+          <p className="mt-4 max-w-2xl leading-normal text-muted-foreground sm:text-lg">
+            Try the free beta editor in your browser — no account needed.
+            Paid plans (not open yet) raise cloud limits, monthly or
+            annual with two months free.
           </p>
           <div className="mt-12">
             <PricingClient data={data} />

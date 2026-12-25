@@ -70,8 +70,8 @@ export default function AdminPage() {
       <div className="mx-auto max-w-md px-4 py-16 text-center">
         <h1 className="font-heading text-2xl">Admin access only</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          This page is for VidBuilder admins. <Link href="/login" className="underline">Sign in</Link> with
-          an admin email, or head back to the <Link href="/editor" className="underline">editor</Link>.
+          This page is for VidBuilder admins. <Link href="/login" className="vb-link underline underline-offset-4">Sign in</Link> with
+          an admin email, or head back to the <Link href="/editor" className="vb-link underline underline-offset-4">editor</Link>.
         </p>
       </div>
     );

@@ -64,7 +64,7 @@ function AcceptForm() {
   if (!me.cloudConfigured) {
     return (
       <p className="text-muted-foreground">
-        Cloud accounts are not configured on this deployment yet, so team
+        Cloud accounts are not available right now, so team
         invites cannot be accepted here. The local editor still works.
       </p>
     );
@@ -104,7 +104,7 @@ function AcceptForm() {
     return (
       <p className="text-muted-foreground">
         You are already a member of <strong>{preview.workspaceName}</strong>.{" "}
-        <Link href="/workspaces" className="underline">View your workspaces</Link>
+        <Link href="/workspaces" className="vb-link underline underline-offset-4">View your workspaces</Link>
       </p>
     );
   }

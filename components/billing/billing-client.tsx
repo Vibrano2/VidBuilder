@@ -156,13 +156,13 @@ export function BillingClient() {
   if (state === "unconfigured") {
     return (
       <div className="rounded-lg border border-border bg-card p-6 text-sm leading-6 text-muted-foreground">
-        <p className="font-medium text-foreground">Paid plans are not configured on this deployment yet.</p>
+        <p className="font-medium text-foreground">Paid plans are not open yet.</p>
         <p className="mt-2">
           There is nothing to buy and no payment method on file. The{" "}
-          <Link href="/editor" className="underline">local editor</Link> is free
+          <Link href="/editor" className="vb-link underline underline-offset-4">free beta editor</Link> is free
           with no account, and beta cloud accounts are free. See{" "}
-          <Link href="/pricing" className="underline">Pricing</Link> for the
-          Creator and Pro tiers and their final monthly/annual prices.
+          <Link href="/pricing" className="vb-link underline underline-offset-4">Pricing</Link> for the
+          Creator and Pro tiers, or <Link href="/#early-access" className="vb-link underline underline-offset-4">join the waitlist</Link>.
         </p>
         {notice && <p className="mt-2">{notice}</p>}
         {error && <p className="mt-2 text-destructive">{error}</p>}

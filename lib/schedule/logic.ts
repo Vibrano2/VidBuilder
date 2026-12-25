@@ -192,6 +192,22 @@ export function utcToZonedParts(iso: string, tz: string): { date: string; time: 
   return { date: `${p.y}-${pad(p.mo)}-${pad(p.d)}`, time: `${pad(p.h)}:${pad(p.mi)}` };
 }
 
+/** UTC offset label for a timezone at an instant, e.g. "UTC+01:00" for
+ * Berlin in winter, "UTC+02:00" in summer, "UTC+05:30" for Kolkata. */
+export function utcOffsetLabel(tz: string, at: Date = new Date()): string {
+  if (!isValidTimezone(tz)) return "UTC+00:00";
+  const totalMinutes = Math.round(tzOffsetMs(at, tz) / 60000);
+  const sign = totalMinutes < 0 ? "-" : "+";
+  const abs = Math.abs(totalMinutes);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+/** "Europe/Berlin (UTC+01:00)" — timezone name with its current offset. */
+export function timezoneLabel(tz: string, at: Date = new Date()): string {
+  return `${tz} (${utcOffsetLabel(tz, at)})`;
+}
+
 export function formatInTz(iso: string, tz: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: tz, weekday: "short", day: "numeric", month: "short",

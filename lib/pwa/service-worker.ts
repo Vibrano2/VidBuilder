@@ -199,7 +199,7 @@ function networkFirst(request, storeInCache) {
 function offlineFallbackResponse() {
   return new Response(
     "<!doctype html><title>Offline — VidBuilder</title>" +
-      "<body style=\\"font-family:system-ui;background:#0a0a0a;color:#fafafa;padding:2rem\\">" +
+      "<body style=\\"font-family:system-ui;background:#071826;color:#E6F4FE;padding:2rem\\">" +
       "<h1>You are offline</h1><p>VidBuilder could not load this page. " +
       "Your local projects are safe on this device — reconnect and try again, " +
       "or open the editor if it was loaded before.</p></body>",
